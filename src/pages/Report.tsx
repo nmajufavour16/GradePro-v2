@@ -1,28 +1,34 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
-import { calculateCGPA, calculateGPA } from '../utils/gpa';
+import { calculateCGPA, calculateGPA, getGradePoint } from '../utils/gpa';
 import { Printer, Download, BookOpen, GraduationCap, Sparkles, Loader2 } from 'lucide-react';
 import { GradeProLogo } from '../components/GradeProLogo';
-import { GoogleGenAI } from '@google/genai';
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'motion/react';
+import { ReportSkeleton } from '../components/Skeletons';
+import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
+import { generateAIContent } from '../utils/aiClient';
 
 export default function Report() {
   const { profile } = useAuth();
-  const { semesters, courses } = useData();
+  const { semesters, courses, loading: dataLoading } = useData();
   const [aiInsights, setAiInsights] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showPrintHint, setShowPrintHint] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+
+  if (dataLoading) {
+    return <ReportSkeleton />;
+  }
 
   const cgpa = calculateCGPA(semesters, courses);
   const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
 
   const generateInsights = async () => {
     setIsGenerating(true);
+    setFeedback(null);
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      
       const academicData = semesters.map(s => {
         const sCourses = courses.filter(c => c.semesterId === s.id);
         const gpa = calculateGPA(sCourses);
@@ -43,13 +49,14 @@ export default function Report() {
         Provide the response in a professional, encouraging tone using markdown.
       `;
 
-      const result = await ai.models.generateContent({
-        model: 'gemini-3.7-flash',
+      const result = await generateAIContent({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        thinkingLevel: 'MEDIUM',
       });
       setAiInsights(result.text || '');
     } catch (error) {
       console.error('Error generating insights:', error);
+      setFeedback({ type: 'error', message: 'Failed to generate AI insights. Please try again.' });
     } finally {
       setIsGenerating(false);
     }
@@ -62,7 +69,7 @@ export default function Report() {
       window.print();
     } catch (e) {
       console.error('Print failed:', e);
-      alert('Printing is blocked in this preview. Please open the app in a new tab using the button in the top right corner.');
+      setFeedback({ type: 'error', message: 'Printing is blocked in this preview. Open the app in a new tab to print or save as PDF.' });
     }
   };
 
@@ -114,6 +121,10 @@ export default function Report() {
         </div>
       </div>
 
+      <div className="print:hidden">
+        <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
+      </div>
+
       <div className="bg-white p-8 md:p-12 rounded-2xl shadow-sm border border-slate-200 overflow-x-auto print:p-0 print:border-none print:shadow-none print:m-0">
         <div className="max-w-4xl mx-auto bg-white p-8 print:p-0 print:max-w-none">
           {/* Report Header */}
@@ -148,7 +159,7 @@ export default function Report() {
           </div>
 
           {/* Summary Stats */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-center sm:justify-around bg-slate-50 p-6 rounded-2xl border border-slate-200 mb-12 gap-6 sm:gap-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-center sm:justify-around bg-slate-50 p-6 rounded-2xl border border-slate-200 mb-12 gap-6 sm:gap-0 tabular-nums">
             <div className="text-center">
               <p className="text-sm text-slate-500 uppercase tracking-wider font-semibold mb-2">Cumulative GPA</p>
               <div className="flex items-center justify-center space-x-2">
@@ -170,7 +181,18 @@ export default function Report() {
 
           {/* AI Insights Section */}
           <AnimatePresence>
-          {aiInsights && (
+          {isGenerating && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="mb-12 p-6 bg-emerald-50/70 rounded-2xl border border-emerald-100 flex items-center gap-3 text-emerald-800 print:hidden"
+            >
+              <Loader2 className="h-5 w-5 animate-spin text-emerald-600 shrink-0" />
+              <span className="text-sm font-medium">Analyzing your academic history and preparing personalized insights...</span>
+            </motion.div>
+          )}
+          {aiInsights && !isGenerating && (
             <motion.div 
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
@@ -229,9 +251,11 @@ export default function Report() {
                               <tr key={course.id}>
                                 <td className="px-4 py-2 text-sm font-bold text-slate-900 border-r border-slate-200">{course.code}</td>
                                 <td className="px-4 py-2 text-sm text-slate-700 border-r border-slate-200">{course.title || '-'}</td>
-                                <td className="px-4 py-2 text-sm text-center font-medium text-slate-900 border-r border-slate-200">{course.units}</td>
+                                <td className="px-4 py-2 text-sm text-center font-medium text-slate-900 border-r border-slate-200 tabular-nums">{course.units}</td>
                                 <td className="px-4 py-2 text-sm text-center font-bold text-slate-900 border-r border-slate-200">{course.grade}</td>
-                                <td className="px-4 py-2 text-sm text-center font-medium text-slate-900">{(course.gradePoint * course.units).toFixed(1)}</td>
+                                <td className="px-4 py-2 text-sm text-center font-medium text-slate-900 tabular-nums">
+                                  {((typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade, profile?.gradingScale || 5.0)) * course.units).toFixed(1)}
+                                </td>
                               </tr>
                             ))
                           )}

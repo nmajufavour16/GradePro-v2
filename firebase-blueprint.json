@@ -39,11 +39,17 @@
       "properties": {
         "userId": { "type": "string" },
         "semesterId": { "type": "string" },
-        "code": { "type": "string" },
-        "title": { "type": "string" },
+        "code": { "type": "string", "maxLength": 20 },
+        "title": { "type": "string", "maxLength": 200 },
         "units": { "type": "number" },
-        "grade": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "grade": { "type": "string", "maxLength": 5 },
+        "score": { "type": "number" },
+        "gradePoint": { "type": "number" },
+        "isCarryover": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["General", "Core", "Elective", "Practical"] },
+        "assessments": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": ["userId", "semesterId", "code", "units"]
     },
@@ -87,9 +93,38 @@
         "comment": { "type": "string" },
         "tips": { "type": "string" },
         "isAnonymous": { "type": "boolean" },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": ["courseCode", "userId", "rating", "comment", "createdAt"]
+    },
+    "CourseReviewReply": {
+      "title": "CourseReviewReply",
+      "description": "Reply to a course review",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "content": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["reviewId", "userId", "userName", "content", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["like", "reply", "system"] },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "type", "message", "read", "createdAt"]
     },
     "CourseMaterial": {
       "title": "CourseMaterial",
@@ -118,7 +153,8 @@
         "department": { "type": "string" },
         "institution": { "type": "string" },
         "addedBy": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": ["code", "title", "units", "addedBy", "createdAt"]
     },
@@ -172,6 +208,14 @@
     "/courseReviews/{reviewId}": {
       "schema": { "$ref": "CourseReview" },
       "description": "Course reviews"
+    },
+    "/courseReviewReplies/{replyId}": {
+      "schema": { "$ref": "CourseReviewReply" },
+      "description": "Replies to course reviews"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "User notifications"
     },
     "/courseMaterials/{materialId}": {
       "schema": { "$ref": "CourseMaterial" },

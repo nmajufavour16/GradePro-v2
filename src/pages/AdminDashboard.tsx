@@ -14,8 +14,11 @@ import {
   Search,
   ChevronRight,
   ShieldCheck,
-  Database
+  Database,
+  Loader2
 } from 'lucide-react';
+import { AdminSkeleton } from '../components/Skeletons';
+import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
 
 const NIGERIAN_UNIVERSITIES = [
   "University of Ibadan (UI)", "Obafemi Awolowo University (OAU)", "University of Lagos (UNILAG)", 
@@ -187,6 +190,8 @@ export default function AdminDashboard() {
     totalCourses: 0
   });
   const [loading, setLoading] = useState(true);
+  const [isSavingMeta, setIsSavingMeta] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   // Metadata editing state
   const [newInstitution, setNewInstitution] = useState('');
@@ -238,6 +243,7 @@ export default function AdminDashboard() {
         });
       } catch (error) {
         console.error('Error fetching admin data:', error);
+        setFeedback({ type: 'error', message: 'Failed to load admin overview data.' });
       } finally {
         setLoading(false);
       }
@@ -256,14 +262,23 @@ export default function AdminDashboard() {
     );
   }
 
+  if (loading) {
+    return <AdminSkeleton />;
+  }
+
   const handleSaveMetadata = async () => {
     if (!metadata) return;
+    setIsSavingMeta(true);
+    setFeedback(null);
     try {
       const { id, ...data } = metadata;
       await setDoc(doc(db, 'metadata', 'app-config'), data);
-      console.log('Metadata updated successfully!');
+      setFeedback({ type: 'success', message: 'Metadata changes published successfully.' });
     } catch (error) {
       console.error('Error saving metadata:', error);
+      setFeedback({ type: 'error', message: 'Failed to save metadata changes. Please try again.' });
+    } finally {
+      setIsSavingMeta(false);
     }
   };
 
@@ -323,9 +338,10 @@ export default function AdminDashboard() {
       updated.courseTemplates.sort((a, b) => a.code.localeCompare(b.code));
 
       setMetadata(updated);
-      console.log('Nigerian Universities data seeded successfully!');
+      setFeedback({ type: 'info', message: 'Nigerian dataset loaded. Click "Save Changes" to publish.' });
     } catch (error) {
       console.error('Error seeding data:', error);
+      setFeedback({ type: 'error', message: 'Failed to seed dataset.' });
     }
   };
 
@@ -396,8 +412,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
+
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 tabular-nums">
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div className="p-3 bg-blue-50 rounded-xl">
@@ -532,9 +550,13 @@ export default function AdminDashboard() {
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-bold text-slate-900">Course Templates</h3>
-              <button onClick={handleSaveMetadata} className="flex items-center space-x-2 bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-indigo-700">
-                <Save className="h-4 w-4" />
-                <span>Save Changes</span>
+              <button
+                onClick={handleSaveMetadata}
+                disabled={isSavingMeta}
+                className="flex items-center justify-center space-x-2 bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 min-w-[136px] whitespace-nowrap shrink-0"
+              >
+                {isSavingMeta ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                <span>{isSavingMeta ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </div>
 

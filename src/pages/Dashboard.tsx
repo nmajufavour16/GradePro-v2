@@ -1,20 +1,29 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
-import { calculateCGPA } from '../utils/gpa';
-import { TrendingUp, Target, BookOpen, GraduationCap, Edit2, Check, Sparkles, BrainCircuit, Lightbulb, ChevronRight } from 'lucide-react';
+import { calculateCGPA, getGradePoint } from '../utils/gpa';
+import { TrendingUp, Target, BookOpen, GraduationCap, Edit2, Check, Sparkles, BrainCircuit, Lightbulb, ChevronRight, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
-import { GoogleGenAI } from '@google/genai';
 import ReactMarkdown from 'react-markdown';
+import { DashboardSkeleton } from '../components/Skeletons';
+import { InlineFeedback, SavedBadge, FeedbackState } from '../components/InlineFeedback';
+import { generateAIContent } from '../utils/aiClient';
 
 export default function Dashboard() {
   const { profile, updateProfile } = useAuth();
-  const { semesters, courses } = useData();
+  const { semesters, courses, loading: dataLoading } = useData();
   const [isEditingTarget, setIsEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState(profile?.targetCGPA?.toString() || '4.5');
+  const [isSavingTarget, setIsSavingTarget] = useState(false);
+  const [targetSaved, setTargetSaved] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [aiInsight, setAiInsight] = useState<string | null>(null);
   const [isGeneratingInsight, setIsGeneratingInsight] = useState(false);
+
+  if (dataLoading) {
+    return <DashboardSkeleton />;
+  }
 
   const cgpa = calculateCGPA(semesters, courses);
   const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
@@ -27,24 +36,42 @@ export default function Dashboard() {
 
   const categoryData = ['General', 'Core', 'Elective', 'Practical'].map(cat => {
     const catCourses = courses.filter(c => c.category === cat);
-    const gpa = catCourses.length > 0 
-      ? catCourses.reduce((acc, c) => acc + (c.gradePoint * c.units), 0) / catCourses.reduce((acc, c) => acc + c.units, 0)
+    const catUnits = catCourses.reduce((acc, c) => acc + c.units, 0);
+    const gpa = catCourses.length > 0 && catUnits > 0
+      ? catCourses.reduce((acc, c) => {
+          const gp = typeof c.gradePoint === 'number' ? c.gradePoint : getGradePoint(c.grade || 'A', profile?.gradingScale || 5.0);
+          return acc + (gp * c.units);
+        }, 0) / catUnits
       : 0;
     return { subject: cat, A: gpa, fullMark: profile?.gradingScale || 5.0 };
   });
 
   const handleSaveTarget = async () => {
     const val = parseFloat(targetInput);
-    if (!isNaN(val) && val >= 0 && val <= 5.0) {
-      await updateProfile({ targetCGPA: val });
+    const maxScale = profile?.gradingScale || 5.0;
+    if (isNaN(val) || val < 0 || val > maxScale) {
+      setFeedback({ type: 'error', message: `Target CGPA must be between 0.00 and ${maxScale.toFixed(1)}.` });
+      return;
     }
-    setIsEditingTarget(false);
+    setIsSavingTarget(true);
+    setFeedback(null);
+    try {
+      await updateProfile({ targetCGPA: val });
+      setIsEditingTarget(false);
+      setTargetSaved(true);
+      setTimeout(() => setTargetSaved(false), 2500);
+    } catch (error) {
+      console.error('Error saving target CGPA:', error);
+      setFeedback({ type: 'error', message: 'Could not save target CGPA. Please try again.' });
+    } finally {
+      setIsSavingTarget(false);
+    }
   };
 
   const generateAIInsight = async () => {
     setIsGeneratingInsight(true);
+    setFeedback(null);
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const prompt = `
         Analyze this student's academic profile and provide 3 ultra-concise, strategic insights or recommendations.
         
@@ -64,13 +91,14 @@ export default function Dashboard() {
         Use a professional and motivational tone. Use markdown bullet points. Max 150 words.
       `;
 
-      const result = await ai.models.generateContent({
-        model: 'gemini-3.7-flash',
+      const result = await generateAIContent({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        thinkingLevel: 'MEDIUM',
       });
       setAiInsight(result.text || '');
     } catch (err) {
       console.error('AI Insight Error:', err);
+      setFeedback({ type: 'error', message: 'Failed to generate AI coaching insights. Please try again.' });
     } finally {
       setIsGeneratingInsight(false);
     }
@@ -85,6 +113,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
+
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -97,13 +127,16 @@ export default function Dashboard() {
               <GraduationCap className="h-5 w-5 text-indigo-600 group-hover:scale-110 transition-transform" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">{cgpa.toFixed(2)}</div>
-          <p className="text-sm text-slate-500 mt-2">Out of {profile?.gradingScale || 5.0}</p>
+          <div className="text-4xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors tabular-nums">{cgpa.toFixed(2)}</div>
+          <p className="text-sm text-slate-500 mt-2 tabular-nums">Out of {profile?.gradingScale || 5.0}</p>
         </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} whileHover={{ y: -5 }} id="tour-target" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">Target CGPA</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">Target CGPA</h3>
+              <SavedBadge show={targetSaved} />
+            </div>
             <div className="p-2 bg-emerald-50 rounded-lg group-hover:bg-emerald-100 transition-colors">
               <Target className="h-5 w-5 text-emerald-600 group-hover:scale-110 transition-transform" />
             </div>
@@ -115,26 +148,39 @@ export default function Dashboard() {
                   type="number"
                   step="0.1"
                   min="0"
-                  max="5"
+                  max={profile?.gradingScale || 5}
                   value={targetInput}
                   onChange={(e) => setTargetInput(e.target.value)}
-                  className="w-24 text-3xl font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"
+                  disabled={isSavingTarget}
+                  className="w-24 text-3xl font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 tabular-nums"
                 />
-                <button onClick={handleSaveTarget} className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg">
-                  <Check className="h-5 w-5" />
+                <button
+                  onClick={handleSaveTarget}
+                  disabled={isSavingTarget}
+                  className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg disabled:opacity-50 flex items-center justify-center shrink-0"
+                  aria-label="Save target CGPA"
+                >
+                  {isSavingTarget ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />}
                 </button>
               </div>
             ) : (
               <>
-                <div className="text-4xl font-bold text-slate-900">{profile?.targetCGPA?.toFixed(2) || '4.50'}</div>
-                <button onClick={() => setIsEditingTarget(true)} className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                <div className="text-4xl font-bold text-slate-900 tabular-nums">{profile?.targetCGPA?.toFixed(2) || '4.50'}</div>
+                <button
+                  onClick={() => {
+                    setTargetInput((profile?.targetCGPA ?? 4.5).toString());
+                    setIsEditingTarget(true);
+                  }}
+                  className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                  aria-label="Edit target CGPA"
+                >
                   <Edit2 className="h-4 w-4" />
                 </button>
               </>
             )}
           </div>
-          <p className="text-sm text-slate-500 mt-2">
-            {cgpa >= (profile?.targetCGPA || 4.5) ? 'You are hitting your target!' : `Need ${(profile?.targetCGPA || 4.5) - cgpa} more to reach target`}
+          <p className="text-sm text-slate-500 mt-2 tabular-nums">
+            {cgpa >= (profile?.targetCGPA || 4.5) ? 'You are hitting your target!' : `Need ${((profile?.targetCGPA || 4.5) - cgpa).toFixed(2)} more to reach target`}
           </p>
         </motion.div>
 
@@ -145,7 +191,7 @@ export default function Dashboard() {
               <BookOpen className="h-5 w-5 text-amber-600 group-hover:scale-110 transition-transform" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-amber-700 transition-colors">{totalUnits}</div>
+          <div className="text-4xl font-bold text-slate-900 group-hover:text-amber-700 transition-colors tabular-nums">{totalUnits}</div>
           <p className="text-sm text-slate-500 mt-2">Completed units</p>
         </motion.div>
 
@@ -156,7 +202,7 @@ export default function Dashboard() {
               <TrendingUp className="h-5 w-5 text-blue-600 group-hover:scale-110 transition-transform" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors">{semesters.length}</div>
+          <div className="text-4xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors tabular-nums">{semesters.length}</div>
           <p className="text-sm text-slate-500 mt-2">Recorded semesters</p>
         </motion.div>
       </motion.div>

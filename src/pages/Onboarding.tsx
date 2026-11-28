@@ -7,6 +7,7 @@ import { AppMetadata } from '@/src/types';
 import { BookOpen, Loader2, Sparkles } from 'lucide-react';
 import { generateCurriculum } from '@/src/utils/ai';
 import { motion } from 'motion/react';
+import { InlineFeedback, FeedbackState } from '@/src/components/InlineFeedback';
 
 export default function Onboarding() {
   const { user, profile, updateProfile } = useAuth();
@@ -20,6 +21,7 @@ export default function Onboarding() {
     level: profile?.level || ''
   });
   const [autoGenerate, setAutoGenerate] = useState(true);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   useEffect(() => {
     const fetchMetadata = async () => {
@@ -37,6 +39,7 @@ export default function Onboarding() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setFeedback(null);
     try {
       await updateProfile(formData);
       if (autoGenerate && user?.uid) {
@@ -45,6 +48,7 @@ export default function Onboarding() {
       navigate('/dashboard');
     } catch (error) {
       console.error("Failed to update profile", error);
+      setFeedback({ type: 'error', message: 'Failed to save your academic profile. Please try again.' });
     } finally {
       setLoading(false);
     }
@@ -70,6 +74,7 @@ export default function Onboarding() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+          <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} className="mb-4" />
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="institution" className="block text-sm font-medium text-slate-700">

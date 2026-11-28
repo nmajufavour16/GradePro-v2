@@ -19,11 +19,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      // Check for fixed admin email and optionally a document in /admins/
+      // Check for fixed verified admin emails and optionally a document in /admins/
       return isSignedIn() && (
-        request.auth.token.email == "nmajufavour16@gmail.com" || 
-        request.auth.token.email == "tjohn035@uniport.edu.ng" ||
-        request.auth.token.email == "jtamaramiesine007@gmail.com" ||
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == "nmajufavour16@gmail.com" || 
+          request.auth.token.email == "tjohn035@uniport.edu.ng" ||
+          request.auth.token.email == "jtamaramiesine007@gmail.com"
+        )) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -62,9 +64,16 @@ service cloud.firestore {
     function isValidCourse(data) {
       return data.keys().hasAll(['userId', 'semesterId', 'code', 'units']) &&
              data.userId == request.auth.uid &&
-             data.semesterId is string &&
+             data.semesterId is string && data.semesterId.size() <= 128 &&
              data.code is string && data.code.size() <= 20 &&
-             data.units is number && data.units >= 0 && data.units <= 10;
+             data.units is number && data.units >= 0 && data.units <= 10 &&
+             (!('title' in data) || data.title == null || (data.title is string && data.title.size() <= 200)) &&
+             (!('grade' in data) || (data.grade is string && data.grade.size() <= 5)) &&
+             (!('gradePoint' in data) || (data.gradePoint is number && data.gradePoint >= 0 && data.gradePoint <= 7)) &&
+             (!('score' in data) || data.score == null || (data.score is number && data.score >= 0 && data.score <= 100)) &&
+             (!('category' in data) || data.category in ['General', 'Core', 'Elective', 'Practical']) &&
+             (!('isCarryover' in data) || data.isCarryover is bool) &&
+             (!('assessments' in data) || (data.assessments is list && data.assessments.size() <= 50));
     }
 
     function isValidReview(data) {
@@ -135,8 +144,11 @@ service cloud.firestore {
     match /courses/{courseId} {
       allow read: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isSignedIn() && isValidCourse(incoming());
-      allow update: if isSignedIn() && existing().userId == request.auth.uid && isValidCourse(incoming()) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'units', 'grade', 'score', 'category', 'isCarryover', 'assessments', 'updatedAt']);
+      allow update: if isSignedIn() && isValidCourse(incoming()) &&
+                    (existing().userId == request.auth.uid || isAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    incoming().semesterId == existing().semesterId &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'units', 'grade', 'gradePoint', 'score', 'category', 'isCarryover', 'assessments', 'updatedAt']);
       allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 

@@ -7,7 +7,8 @@ export function calculateGPA(courses: Course[]): number {
   let totalUnits = 0;
 
   courses.forEach(course => {
-    totalPoints += course.gradePoint * course.units;
+    const gp = typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade || 'A');
+    totalPoints += gp * course.units;
     totalUnits += course.units;
   });
 
@@ -21,7 +22,8 @@ export function calculateCGPA(semesters: Semester[], allCourses: Course[]): numb
   let totalUnits = 0;
 
   allCourses.forEach(course => {
-    totalPoints += course.gradePoint * course.units;
+    const gp = typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade || 'A');
+    totalPoints += gp * course.units;
     totalUnits += course.units;
   });
 

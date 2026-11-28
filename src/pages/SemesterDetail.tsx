@@ -12,10 +12,12 @@ import GPASimulator from '../components/GPASimulator';
 import AssessmentManager from '../components/AssessmentManager';
 import { fireSingleConfetti } from '../utils/confetti';
 import { motion, AnimatePresence } from 'motion/react';
+import { SemesterDetailSkeleton } from '../components/Skeletons';
+import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
 
 export default function SemesterDetail() {
   const { id } = useParams<{ id: string }>();
-  const { semesters, courses, addCourse, updateCourse, deleteCourse } = useData();
+  const { semesters, courses, loading: dataLoading, addCourse, updateCourse, deleteCourse } = useData();
   const { user, profile } = useAuth();
   const [metadata, setMetadata] = useState<AppMetadata | null>(null);
   
@@ -25,10 +27,13 @@ export default function SemesterDetail() {
   const totalUnits = semesterCourses.reduce((acc, c) => acc + c.units, 0);
 
   const [isAdding, setIsAdding] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [managingCourseId, setManagingCourseId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   const [formData, setFormData] = useState({
     code: '',
@@ -71,6 +76,10 @@ export default function SemesterDetail() {
     }
   };
 
+  if (dataLoading) {
+    return <SemesterDetailSkeleton />;
+  }
+
   if (!semester) {
     return (
       <div className="text-center py-16">
@@ -82,12 +91,14 @@ export default function SemesterDetail() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSubmitting(true);
+    setFeedback(null);
     const gradePoint = getGradePoint(formData.grade, profile?.gradingScale || 5.0);
     
     const courseData: any = {
-      code: formData.code,
-      title: formData.title,
-      units: formData.units,
+      code: formData.code.trim().toUpperCase(),
+      title: formData.title.trim(),
+      units: Number(formData.units),
       grade: formData.grade,
       gradePoint,
       category: formData.category,
@@ -100,26 +111,36 @@ export default function SemesterDetail() {
       courseData.score = null;
     }
     
-    if (editingId) {
-      await updateCourse(editingId, courseData);
-      setEditingId(null);
-    } else {
-      await addCourse({
-        semesterId: id!,
-        ...courseData
-      });
-      setIsAdding(false);
-      
-      // Fire confetti for A grades
-      if (formData.grade === 'A') {
-        fireSingleConfetti();
+    try {
+      if (editingId) {
+        await updateCourse(editingId, courseData);
+        setEditingId(null);
+        setIsAdding(false);
+        setFeedback({ type: 'success', message: `${courseData.code} updated successfully.` });
+      } else {
+        await addCourse({
+          semesterId: id!,
+          ...courseData
+        });
+        setIsAdding(false);
+        setFeedback({ type: 'success', message: `${courseData.code} added to semester.` });
+        
+        // Fire confetti for A grades
+        if (formData.grade === 'A') {
+          fireSingleConfetti();
+        }
       }
+      setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'General' });
+    } catch (error) {
+      console.error('Error saving course:', error);
+      setFeedback({ type: 'error', message: 'Failed to save course changes. Please check your permissions or try again.' });
+    } finally {
+      setIsSubmitting(false);
     }
-    
-    setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'General' });
   };
 
   const handleEdit = (course: any) => {
+    setFeedback(null);
     setFormData({
       code: course.code,
       title: course.title || '',
@@ -133,6 +154,20 @@ export default function SemesterDetail() {
     setIsAdding(true);
   };
 
+  const handleDeleteCourse = async (courseId: string, courseCode: string) => {
+    setDeletingId(courseId);
+    setFeedback(null);
+    try {
+      await deleteCourse(courseId);
+      setFeedback({ type: 'success', message: `${courseCode} removed.` });
+    } catch (error) {
+      console.error('Error deleting course:', error);
+      setFeedback({ type: 'error', message: 'Failed to delete course. Please try again.' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleAutoGenerate = async () => {
     if (!profile || !user || !semester) return;
     
@@ -141,6 +176,7 @@ export default function SemesterDetail() {
     }
 
     setIsGenerating(true);
+    setFeedback(null);
     try {
       await generateCoursesForSemester(
         profile.institution || 'University',
@@ -150,9 +186,10 @@ export default function SemesterDetail() {
         user.uid,
         semester.id
       );
+      setFeedback({ type: 'success', message: 'Standard courses generated for this semester.' });
     } catch (error) {
       console.error('Error auto-generating courses:', error);
-      alert('Failed to generate courses. Please try again.');
+      setFeedback({ type: 'error', message: 'Failed to generate courses. Please try again.' });
     } finally {
       setIsGenerating(false);
     }
@@ -185,7 +222,7 @@ export default function SemesterDetail() {
           <button
             onClick={() => setIsSimulating(true)}
             disabled={semesterCourses.length === 0}
-            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-white text-emerald-600 font-medium rounded-xl hover:bg-emerald-50 border border-emerald-200 transition-colors shadow-sm disabled:opacity-50"
+            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-white text-emerald-600 font-medium rounded-xl hover:bg-emerald-50 border border-emerald-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <SimulatorIcon className="h-4 w-4 mr-2 shrink-0" />
             <span className="whitespace-nowrap">GPA Simulator</span>
@@ -193,7 +230,7 @@ export default function SemesterDetail() {
           <button
             onClick={handleAutoGenerate}
             disabled={isGenerating || !profile?.department}
-            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-slate-100 border border-indigo-200 transition-colors shadow-sm disabled:opacity-50"
+            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-slate-100 border border-indigo-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap shrink-0"
             title={!profile?.department ? 'Please set your department in profile first' : ''}
           >
             {isGenerating ? (
@@ -206,7 +243,7 @@ export default function SemesterDetail() {
           {!isAdding && (
             <button
               onClick={() => setIsAdding(true)}
-              className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm"
+              className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm whitespace-nowrap shrink-0"
             >
               <Plus className="h-5 w-5 mr-2 shrink-0" />
               <span className="whitespace-nowrap">Add Course</span>
@@ -214,6 +251,8 @@ export default function SemesterDetail() {
           )}
         </div>
       </div>
+
+      <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <AnimatePresence>
       {isAdding && (
@@ -300,20 +339,26 @@ export default function SemesterDetail() {
             <div className="lg:col-span-5 flex justify-end gap-3 mt-4">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => {
                   setIsAdding(false);
                   setEditingId(null);
                   setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'General' });
                 }}
-                className="px-6 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors"
+                className="px-6 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm"
+                disabled={isSubmitting}
+                className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center min-w-[140px] whitespace-nowrap shrink-0"
               >
-                {editingId ? 'Update Course' : 'Save Course'}
+                {isSubmitting ? (
+                  <LoaderIcon className="h-4 w-4 animate-spin" />
+                ) : (
+                  editingId ? 'Update Course' : 'Save Course'
+                )}
               </button>
             </div>
           </form>
@@ -363,7 +408,7 @@ export default function SemesterDetail() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-slate-600">{course.title || '-'}</td>
-                    <td className="px-6 py-4 text-center font-medium text-slate-900">{course.units}</td>
+                    <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">{course.units}</td>
                     <td className="px-6 py-4 text-center">
                       <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm
                         ${course.grade === 'A' ? 'bg-emerald-100 text-emerald-700' :
@@ -376,29 +421,38 @@ export default function SemesterDetail() {
                         {course.grade}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-center font-medium text-slate-900">
-                      {(course.gradePoint * course.units).toFixed(1)}
+                    <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">
+                      {((typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade, profile?.gradingScale || 5.0)) * course.units).toFixed(1)}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end space-x-2 opacity-0 group-hover:opacity-100 transition-all">
+                      <div className={`flex items-center justify-end space-x-2 transition-all ${deletingId === course.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                         <button
                           onClick={() => setManagingCourseId(course.id)}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110"
+                          disabled={deletingId === course.id}
+                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
                           title="Roadmap/Assessments"
                         >
                           <RoadmapIcon className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => handleEdit(course)}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110"
+                          disabled={deletingId === course.id}
+                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                          title="Edit course"
                         >
                           <Edit2 className="h-4 w-4" />
                         </button>
                         <button
-                          onClick={() => deleteCourse(course.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-transform hover:scale-110"
+                          onClick={() => handleDeleteCourse(course.id, course.code)}
+                          disabled={deletingId === course.id}
+                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                          title="Delete course"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          {deletingId === course.id ? (
+                            <LoaderIcon className="h-4 w-4 animate-spin text-red-500" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
                         </button>
                       </div>
                     </td>

@@ -6,10 +6,12 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import { handleFirestoreError } from '../utils/firebaseErrors';
 import { OperationType } from '../types';
-import { Search, Star, MessageSquare, Info, Sparkles, Filter, Users, BookOpen, Plus, ExternalLink, FileText, Download, Trash2, X, PlusCircle, LayoutGrid, List, TrendingUp, Settings, Edit2, Heart, CornerDownRight, MoreVertical } from 'lucide-react';
+import { Search, Star, MessageSquare, Info, Sparkles, Filter, Users, BookOpen, Plus, ExternalLink, FileText, Download, Trash2, X, PlusCircle, LayoutGrid, List, TrendingUp, Settings, Edit2, Heart, CornerDownRight, MoreVertical, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { GoogleGenAI } from '@google/genai';
 import ReactMarkdown from 'react-markdown';
+import { CourseLibrarySkeleton } from '../components/Skeletons';
+import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
+import { generateAIContent } from '../utils/aiClient';
 
 export default function CourseLibrary() {
   const { user, profile } = useAuth();
@@ -57,30 +59,66 @@ export default function CourseLibrary() {
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
   const [replyForms, setReplyForms] = useState<Record<string, string>>({}); // reviewId -> replyContent
   const [showReplyInput, setShowReplyInput] = useState<Record<string, boolean>>({});
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [isSubmittingCourse, setIsSubmittingCourse] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
+  const [likingReviewId, setLikingReviewId] = useState<string | null>(null);
+  const [isDeletingItem, setIsDeletingItem] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   useEffect(() => {
+    let metaReady = false;
+    let reviewsReady = false;
+    let materialsReady = false;
+    let coursesReady = false;
+    const checkLoaded = () => {
+      if (metaReady && reviewsReady && materialsReady && coursesReady) {
+        setInitialLoading(false);
+      }
+    };
+
     const fetchMetadata = async () => {
-      const docRef = doc(db, 'metadata', 'app-config');
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) setMetadata(docSnap.data() as AppMetadata);
+      try {
+        const docRef = doc(db, 'metadata', 'app-config');
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) setMetadata(docSnap.data() as AppMetadata);
+      } catch (err) {
+        console.error('Error fetching metadata:', err);
+      } finally {
+        metaReady = true;
+        checkLoaded();
+      }
     };
     fetchMetadata();
 
     const unsubReviews = onSnapshot(query(collection(db, 'courseReviews'), orderBy('createdAt', 'desc')), (snapshot) => {
       setReviews(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CourseReview)));
+      reviewsReady = true;
+      checkLoaded();
     }, (error) => {
+      reviewsReady = true;
+      checkLoaded();
       handleFirestoreError(error, OperationType.LIST, 'courseReviews');
     });
 
     const unsubMaterials = onSnapshot(query(collection(db, 'courseMaterials'), orderBy('createdAt', 'desc')), (snapshot) => {
       setMaterials(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CourseMaterial)));
+      materialsReady = true;
+      checkLoaded();
     }, (error) => {
+      materialsReady = true;
+      checkLoaded();
       handleFirestoreError(error, OperationType.LIST, 'courseMaterials');
     });
 
     const unsubCourses = onSnapshot(query(collection(db, 'communityCourses'), orderBy('createdAt', 'desc')), (snapshot) => {
       setCommunityCourses(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CommunityCourse)));
+      coursesReady = true;
+      checkLoaded();
     }, (error) => {
+      coursesReady = true;
+      checkLoaded();
       handleFirestoreError(error, OperationType.LIST, 'communityCourses');
     });
 
@@ -107,7 +145,6 @@ export default function CourseLibrary() {
     setIsGeneratingTips(true);
     setAiTips(null);
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY as string });
       const prompt = `
         Provide a comprehensive "Performance Optimization Guide" for the university course code "${courseCode}".
         Include:
@@ -118,9 +155,9 @@ export default function CourseLibrary() {
         
         Use clear headings and professional yet encouraging tone. Use markdown.
       `;
-      const result = await ai.models.generateContent({
-        model: 'gemini-3.7-flash',
+      const result = await generateAIContent({
         contents: prompt,
+        thinkingLevel: 'MEDIUM',
       });
       setAiTips(result.text || '');
     } catch (err: any) {
@@ -133,6 +170,8 @@ export default function CourseLibrary() {
 
   const handleAddReview = async () => {
     if (!selectedCourse || !user) return;
+    setIsSubmittingReview(true);
+    setFeedback(null);
     try {
       if (editingReviewId) {
         await updateDoc(doc(db, 'courseReviews', editingReviewId), {
@@ -140,6 +179,7 @@ export default function CourseLibrary() {
           userName: reviewForm.isAnonymous ? 'Anonymous Student' : profile?.displayName || 'GradePro User',
           updatedAt: new Date().toISOString()
         });
+        setFeedback({ type: 'success', message: 'Review updated.' });
       } else {
         await addDoc(collection(db, 'courseReviews'), {
           ...reviewForm,
@@ -149,12 +189,16 @@ export default function CourseLibrary() {
           createdAt: new Date().toISOString(),
           likes: []
         });
+        setFeedback({ type: 'success', message: 'Review posted to the community.' });
       }
       setIsAddingReview(false);
       setEditingReviewId(null);
       setReviewForm({ rating: 5, difficulty: 3, comment: '', tips: '', isAnonymous: false });
     } catch (err) {
+      setFeedback({ type: 'error', message: 'Failed to save review. Please try again.' });
       handleFirestoreError(err, editingReviewId ? OperationType.UPDATE : OperationType.CREATE, 'courseReviews');
+    } finally {
+      setIsSubmittingReview(false);
     }
   };
 
@@ -163,12 +207,13 @@ export default function CourseLibrary() {
     
     // If a URL is manually provided, use that, else if file upload is done, use that
     if (!materialForm.url && !selectedFile) {
-      alert("Please provide a URL or upload a file.");
+      setFeedback({ type: 'error', message: 'Please provide a resource URL or upload a file.' });
       return;
     }
 
     try {
       setIsUploading(true);
+      setFeedback(null);
       let fileUrl = materialForm.url;
 
       if (selectedFile) {
@@ -208,11 +253,13 @@ export default function CourseLibrary() {
       setMaterialForm({ title: '', type: 'Note', url: '', description: '' });
       setSelectedFile(null);
       setUploadProgress(0);
+      setFeedback({ type: 'success', message: 'Study material shared with the community.' });
     } catch (err: any) {
       console.error(err);
       if (err.message && err.message.includes('unauthorized')) {
-        alert("Upload failed. Firebase Storage rules might restrict uploads. Please check your Firebase Storage security rules.");
+        setFeedback({ type: 'error', message: 'Upload failed due to Storage security rules.' });
       } else {
+        setFeedback({ type: 'error', message: 'Failed to share study material. Please try again.' });
         handleFirestoreError(err, OperationType.CREATE, 'courseMaterials');
       }
     } finally {
@@ -222,26 +269,35 @@ export default function CourseLibrary() {
 
   const handleAddCourse = async () => {
     if (!user) return;
+    setIsSubmittingCourse(true);
+    setFeedback(null);
     try {
       if (editingCourseId) {
         await updateDoc(doc(db, 'communityCourses', editingCourseId), {
           ...courseForm,
+          code: courseForm.code.trim().toUpperCase(),
           updatedAt: new Date().toISOString()
         });
+        setFeedback({ type: 'success', message: `${courseForm.code.toUpperCase()} listing updated.` });
       } else {
         await addDoc(collection(db, 'communityCourses'), {
           ...courseForm,
+          code: courseForm.code.trim().toUpperCase(),
           institution: profile?.institution,
           department: profile?.department,
           addedBy: user.uid,
           createdAt: new Date().toISOString()
         });
+        setFeedback({ type: 'success', message: `${courseForm.code.toUpperCase()} published to the library.` });
       }
       setIsAddingCourse(false);
       setEditingCourseId(null);
       setCourseForm({ code: '', title: '', units: 3 });
     } catch (err) {
+      setFeedback({ type: 'error', message: 'Failed to save course listing. Please try again.' });
       handleFirestoreError(err, editingCourseId ? OperationType.UPDATE : OperationType.CREATE, 'communityCourses');
+    } finally {
+      setIsSubmittingCourse(false);
     }
   };
 
@@ -250,34 +306,47 @@ export default function CourseLibrary() {
   const performDelete = async () => {
     if (!deleteConfirm) return;
     const { id, type } = deleteConfirm;
+    setIsDeletingItem(true);
+    setFeedback(null);
     
     if (type === 'course') {
-      setDeleteConfirm(null);
       try {
         await deleteDoc(doc(db, 'communityCourses', id));
+        setDeleteConfirm(null);
         setSelectedCourse(null);
+        setFeedback({ type: 'success', message: 'Course listing removed.' });
       } catch (err) {
+        setFeedback({ type: 'error', message: 'Failed to remove course listing.' });
         handleFirestoreError(err, OperationType.DELETE, `communityCourses/${id}`);
+      } finally {
+        setIsDeletingItem(false);
       }
     } else if (type === 'review') {
-      setDeleteConfirm(null);
       setDeletingReviewId(id);
       try {
         await deleteDoc(doc(db, 'courseReviews', id));
+        setDeleteConfirm(null);
         setIsAddingReview(false);
         setEditingReviewId(null);
         setReviewForm({ rating: 5, difficulty: 3, comment: '', tips: '', isAnonymous: false });
+        setFeedback({ type: 'success', message: 'Review deleted.' });
       } catch (err) {
+        setFeedback({ type: 'error', message: 'Failed to delete review.' });
         handleFirestoreError(err, OperationType.DELETE, `courseReviews/${id}`);
       } finally {
         setDeletingReviewId(null);
+        setIsDeletingItem(false);
       }
     } else if (type === 'reply') {
-      setDeleteConfirm(null);
       try {
         await deleteDoc(doc(db, 'courseReviewReplies', id));
+        setDeleteConfirm(null);
+        setFeedback({ type: 'success', message: 'Reply deleted.' });
       } catch (err) {
+        setFeedback({ type: 'error', message: 'Failed to delete reply.' });
         handleFirestoreError(err, OperationType.DELETE, `courseReviewReplies/${id}`);
+      } finally {
+        setIsDeletingItem(false);
       }
     }
   };
@@ -307,7 +376,8 @@ export default function CourseLibrary() {
   };
 
   const handleLikeReview = async (review: CourseReview) => {
-    if (!user) return;
+    if (!user || likingReviewId === review.id) return;
+    setLikingReviewId(review.id);
     try {
       const reviewRef = doc(db, 'courseReviews', review.id);
       const isLiked = review.likes && review.likes.includes(user.uid);
@@ -328,6 +398,8 @@ export default function CourseLibrary() {
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `courseReviews/${review.id}`);
+    } finally {
+      setLikingReviewId(null);
     }
   };
 
@@ -335,6 +407,7 @@ export default function CourseLibrary() {
     if (!user) return;
     const content = replyForms[reviewId]?.trim();
     if (!content) return;
+    setReplyingReviewId(reviewId);
     try {
       await addDoc(collection(db, 'courseReviewReplies'), {
         reviewId,
@@ -357,7 +430,10 @@ export default function CourseLibrary() {
         });
       }
     } catch (err) {
+      setFeedback({ type: 'error', message: 'Failed to post reply. Please try again.' });
       handleFirestoreError(err, OperationType.CREATE, 'courseReviewReplies');
+    } finally {
+      setReplyingReviewId(null);
     }
   };
 
@@ -380,6 +456,10 @@ export default function CourseLibrary() {
     t.title.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  if (initialLoading) {
+    return <CourseLibrarySkeleton />;
+  }
+
   return (
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
@@ -396,7 +476,7 @@ export default function CourseLibrary() {
           </div>
           <button 
             onClick={() => setIsAddingCourse(true)}
-            className="flex items-center px-6 py-3 bg-white text-indigo-600 font-bold rounded-2xl hover:bg-indigo-50 transition-all shadow-lg hover:scale-105 active:scale-95"
+            className="flex items-center px-6 py-3 bg-white text-indigo-600 font-bold rounded-2xl hover:bg-indigo-50 transition-all shadow-lg hover:scale-105 active:scale-95 whitespace-nowrap shrink-0"
           >
             <PlusCircle className="h-5 w-5 mr-2" />
             Contribute Course
@@ -404,6 +484,8 @@ export default function CourseLibrary() {
         </div>
         <Users className="absolute -bottom-10 -right-10 h-64 w-64 text-white/10" />
       </div>
+
+      <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Search & Course List */}
@@ -506,10 +588,10 @@ export default function CourseLibrary() {
                         <button 
                           onClick={() => generateAITips(selectedCourse)}
                           disabled={isGeneratingTips}
-                          className="flex items-center px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-all shadow-md active:scale-95 disabled:opacity-50"
+                          className="flex items-center justify-center px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-all shadow-md active:scale-95 disabled:opacity-50 min-w-[165px] whitespace-nowrap shrink-0"
                         >
-                          {isGeneratingTips ? <Sparkles className="h-5 w-5 mr-2 animate-spin" /> : <Sparkles className="h-5 w-5 mr-2" />}
-                          AI Study Plan
+                          {isGeneratingTips ? <Loader2 className="h-5 w-5 mr-2 animate-spin" /> : <Sparkles className="h-5 w-5 mr-2" />}
+                          {isGeneratingTips ? 'Generating...' : 'AI Study Plan'}
                         </button>
                       </div>
                     </div>
@@ -615,11 +697,15 @@ export default function CourseLibrary() {
                                 <div className="flex items-center space-x-4 text-[10px] uppercase text-slate-400">
                                   <button type="button" className="flex items-center space-x-1.5 hover:text-slate-600 transition-colors" onClick={() => setShowReplyInput({...showReplyInput, [r.id]: !showReplyInput[r.id]})}>
                                     <MessageSquare className="w-4 h-4" />
-                                    <span className="font-bold text-sm tracking-widest">{courseReplies.length}</span>
+                                    <span className="font-bold text-sm tracking-widest tabular-nums">{courseReplies.length}</span>
                                   </button>
-                                  <button type="button" className={`flex items-center space-x-1.5 transition-colors ${hasLiked ? 'text-rose-500' : 'hover:text-rose-500'}`} onClick={() => handleLikeReview(r)}>
-                                    <Heart className={`w-4 h-4 ${hasLiked ? 'fill-rose-500' : ''}`} />
-                                    <span className="font-bold text-sm tracking-widest">{r.likes?.length || 0}</span>
+                                  <button type="button" disabled={likingReviewId === r.id} className={`flex items-center space-x-1.5 transition-colors disabled:opacity-60 ${hasLiked ? 'text-rose-500' : 'hover:text-rose-500'}`} onClick={() => handleLikeReview(r)}>
+                                    {likingReviewId === r.id ? (
+                                      <Loader2 className="w-4 h-4 animate-spin text-rose-500" />
+                                    ) : (
+                                      <Heart className={`w-4 h-4 ${hasLiked ? 'fill-rose-500' : ''}`} />
+                                    )}
+                                    <span className="font-bold text-sm tracking-widest tabular-nums">{r.likes?.length || 0}</span>
                                   </button>
                                   <span className="font-medium">{new Date(r.createdAt).toLocaleDateString()}</span>
                                 </div>
@@ -667,10 +753,11 @@ export default function CourseLibrary() {
                                     />
                                     <button 
                                       type="button"
-                                      className="px-3 bg-indigo-600 text-white rounded-r-xl text-[10px] font-bold uppercase hover:bg-indigo-700 transition"
+                                      disabled={replyingReviewId === r.id || !replyForms[r.id]?.trim()}
+                                      className="px-3 bg-indigo-600 text-white rounded-r-xl text-[10px] font-bold uppercase hover:bg-indigo-700 transition disabled:opacity-50 flex items-center justify-center min-w-[64px]"
                                       onClick={() => handleAddReply(r.id, r.userId, r.courseCode)}
                                     >
-                                      Reply
+                                      {replyingReviewId === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Reply'}
                                     </button>
                                   </motion.div>
                                 )}
@@ -792,10 +879,14 @@ export default function CourseLibrary() {
                 </div>
                 <button 
                   onClick={handleAddCourse}
-                  disabled={!courseForm.code || !courseForm.title}
-                  className="w-full py-5 bg-indigo-600 text-white font-bold rounded-3xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 active:scale-95 disabled:opacity-50 mt-4"
+                  disabled={!courseForm.code || !courseForm.title || isSubmittingCourse}
+                  className="w-full py-5 bg-indigo-600 text-white font-bold rounded-3xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 active:scale-95 disabled:opacity-50 mt-4 flex items-center justify-center"
                 >
-                  {editingCourseId ? 'Update Listing' : 'Publish to Library'}
+                  {isSubmittingCourse ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    editingCourseId ? 'Update Listing' : 'Publish to Library'
+                  )}
                 </button>
               </div>
             </motion.div>
@@ -854,10 +945,14 @@ export default function CourseLibrary() {
                   </div>
                   <button 
                     onClick={handleAddReview}
-                    disabled={!reviewForm.comment}
-                    className="w-full py-5 bg-indigo-600 text-white font-bold rounded-3xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 active:scale-95 disabled:opacity-50"
+                    disabled={!reviewForm.comment || isSubmittingReview}
+                    className="w-full py-5 bg-indigo-600 text-white font-bold rounded-3xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 active:scale-95 disabled:opacity-50 flex items-center justify-center"
                   >
-                    {editingReviewId ? 'Save Changes' : 'Post Experience'}
+                    {isSubmittingReview ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      editingReviewId ? 'Save Changes' : 'Post Experience'
+                    )}
                   </button>
                   
                   {editingReviewId && (
@@ -950,9 +1045,14 @@ export default function CourseLibrary() {
                   <button 
                   onClick={handleAddMaterial}
                   disabled={!materialForm.title || (!materialForm.url && !selectedFile) || isUploading}
-                  className="w-full py-5 bg-rose-600 text-white font-bold rounded-3xl hover:bg-rose-700 transition-all shadow-xl shadow-rose-100 active:scale-95 disabled:opacity-50 mt-4"
+                  className="w-full py-5 bg-rose-600 text-white font-bold rounded-3xl hover:bg-rose-700 transition-all shadow-xl shadow-rose-100 active:scale-95 disabled:opacity-50 mt-4 flex items-center justify-center"
                 >
-                  {isUploading ? `Uploading... ${Math.round(uploadProgress)}%` : 'Share Repository'}
+                  {isUploading ? (
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      <span>{selectedFile ? `Uploading... ${Math.round(uploadProgress)}%` : 'Saving...'}</span>
+                    </span>
+                  ) : 'Share Repository'}
                 </button>
                 </div>
              </motion.div>
@@ -970,15 +1070,17 @@ export default function CourseLibrary() {
               <div className="flex space-x-3 pt-4">
                 <button 
                   onClick={() => setDeleteConfirm(null)}
-                  className="flex-1 py-4 bg-slate-100 text-slate-600 font-bold rounded-2xl hover:bg-slate-200 transition-colors"
+                  disabled={isDeletingItem}
+                  className="flex-1 py-4 bg-slate-100 text-slate-600 font-bold rounded-2xl hover:bg-slate-200 transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button 
                   onClick={performDelete}
-                  className="flex-1 py-4 bg-rose-600 text-white font-bold rounded-2xl hover:bg-rose-700 transition-all shadow-lg shadow-rose-100 active:scale-95"
+                  disabled={isDeletingItem}
+                  className="flex-1 py-4 bg-rose-600 text-white font-bold rounded-2xl hover:bg-rose-700 transition-all shadow-lg shadow-rose-100 active:scale-95 disabled:opacity-50 flex items-center justify-center"
                 >
-                  Delete
+                  {isDeletingItem ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Delete'}
                 </button>
               </div>
             </motion.div>

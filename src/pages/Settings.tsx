@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { User, Bell, Moon, Shield, Save, Loader2, AlertCircle, HelpCircle, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { User, Bell, Moon, CheckCircle2, Save, Loader2, AlertCircle, HelpCircle, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { auth, db } from '../firebase';
 import { deleteUser } from 'firebase/auth';
@@ -49,6 +49,9 @@ export default function Settings() {
         targetCGPA: parseFloat(formData.targetCGPA),
       });
       setMessage({ type: 'success', text: 'Settings updated successfully!' });
+      setTimeout(() => {
+        setMessage(prev => (prev?.type === 'success' ? null : prev));
+      }, 4000);
     } catch (error) {
       console.error('Update profile error:', error);
       setMessage({ type: 'error', text: 'Failed to update settings. Please try again.' });
@@ -121,7 +124,7 @@ export default function Settings() {
             message.type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-red-50 text-red-700 border border-red-100'
           }`}
         >
-          {message.type === 'success' ? <Shield className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
+          {message.type === 'success' ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertCircle className="h-5 w-5 shrink-0" />}
           <span className="font-medium">{message.text}</span>
         </motion.div>
       )}

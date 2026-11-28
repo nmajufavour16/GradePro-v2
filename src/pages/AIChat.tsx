@@ -4,7 +4,7 @@ import { db } from '@/src/firebase';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useData } from '@/src/contexts/DataContext';
 import { calculateCGPA } from '@/src/utils/gpa';
-import { GoogleGenAI } from '@google/genai';
+import { generateAIContent } from '@/src/utils/aiClient';
 import ReactMarkdown from 'react-markdown';
 import { MessageCircle, Send, Loader2, Sparkles, Plus, Trash2, History, X, Menu, ChevronLeft, ChevronRight, Image as ImageIcon, Brain } from 'lucide-react';
 import { ChatSession, ChatMessage } from '@/src/types';
@@ -216,7 +216,6 @@ export default function AIChat() {
       await addDoc(collection(db, 'chatMessages'), messageData);
 
       // Prepare history for Gemini
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const cgpa = calculateCGPA(semesters, courses);
       const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
       
@@ -266,18 +265,11 @@ export default function AIChat() {
         parts: currentParts
       });
 
-      // Select model based on input
-      const modelName = 'gemini-3.7-flash'; // Both vision and text work fine on flash, less likely to hit quota or permission issues
-      const config: any = {
-        systemInstruction: context,
-        maxOutputTokens: 4096,
-      };
-
-      // Get AI response
-      const response = await ai.models.generateContent({
-        model: modelName,
+      // Get AI response via server endpoint (gemini-4-hydrogen)
+      const response = await generateAIContent({
         contents: historyContents,
-        config: config
+        systemInstruction: context,
+        thinkingLevel: currentThinking ? 'HIGH' : 'MEDIUM',
       });
       
       const aiResponse = response.text || 'I am not sure how to respond to that.';
@@ -294,9 +286,9 @@ export default function AIChat() {
       // Update session title if it's still "New Chat"
       const session = sessions.find(s => s.id === currentSessionId);
       if (session && (session.title === 'New Chat' || messages.length === 0)) {
-        const titleResponse = await ai.models.generateContent({
-          model: 'gemini-3.7-flash',
-          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.` }] }]
+        const titleResponse = await generateAIContent({
+          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.` }] }],
+          thinkingLevel: 'LOW',
         });
         const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || (userMessage ? userMessage.substring(0, 30) : 'Image Analysis');
         await updateDoc(doc(db, 'chatSessions', currentSessionId), {

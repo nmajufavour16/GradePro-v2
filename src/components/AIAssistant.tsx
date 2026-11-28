@@ -3,7 +3,7 @@ import { MessageCircle, X, Send, Loader2, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { calculateCGPA } from '../utils/gpa';
-import { GoogleGenAI } from '@google/genai';
+import { generateAIContent } from '../utils/aiClient';
 import ReactMarkdown from 'react-markdown';
 
 export default function AIAssistant() {
@@ -14,19 +14,34 @@ export default function AIAssistant() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const chatRef = useRef<any>(null);
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
       setMessages([
         { role: 'assistant', content: `Hi ${profile?.displayName?.split(' ')[0] || 'there'}! I'm GradePro AI – Your Study Assistant. How can I help you with your studies today?` }
       ]);
-      
-      // Initialize chat session
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    }
+  }, [isOpen, profile, messages.length]);
+
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
+
+  const handleSend = async () => {
+    if (!input.trim() || isLoading) return;
+
+    const userMessage = input.trim();
+    const updatedMessages = [...messages, { role: 'user' as const, content: userMessage }];
+    setInput('');
+    setMessages(updatedMessages);
+    setIsLoading(true);
+
+    try {
       const cgpa = calculateCGPA(semesters, courses);
       const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
-      
+
       const context = `
         You are GradePro AI, a comprehensive Study Assistant and academic tutor.
         The student's name is ${profile?.displayName || 'Student'}.
@@ -51,31 +66,18 @@ export default function AIAssistant() {
         }).join('\n')}
       `;
 
-      chatRef.current = ai.chats.create({
-        model: 'gemini-2.5-flash',
-        config: {
-          systemInstruction: context,
-        }
+      const firstUserIndex = updatedMessages.findIndex(m => m.role === 'user');
+      const apiMessages = firstUserIndex >= 0 ? updatedMessages.slice(firstUserIndex) : updatedMessages;
+      const contents = apiMessages.map(m => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }]
+      }));
+
+      const response = await generateAIContent({
+        contents,
+        systemInstruction: context,
+        thinkingLevel: 'MEDIUM',
       });
-    }
-  }, [isOpen, profile, semesters, courses, messages.length]);
-
-  useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages]);
-
-  const handleSend = async () => {
-    if (!input.trim() || isLoading || !chatRef.current) return;
-
-    const userMessage = input.trim();
-    setInput('');
-    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
-    setIsLoading(true);
-
-    try {
-      const response = await chatRef.current.sendMessage({ message: userMessage });
       setMessages(prev => [...prev, { role: 'assistant', content: response.text || 'I am not sure how to respond to that.' }]);
     } catch (error) {
       console.error('AI Error:', error);

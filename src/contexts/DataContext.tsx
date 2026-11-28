@@ -34,6 +34,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
 
     setLoading(true);
+    let semestersReady = false;
+    let coursesReady = false;
+    const checkAllReady = () => {
+      if (semestersReady && coursesReady) {
+        setLoading(false);
+      }
+    };
 
     const qSemesters = query(collection(db, 'semesters'), where('userId', '==', user.uid));
     const unsubSemesters = onSnapshot(qSemesters, (snapshot) => {
@@ -41,7 +48,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // Sort by creation date or level
       data.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
       setSemesters(data);
+      semestersReady = true;
+      checkAllReady();
     }, (error) => {
+      semestersReady = true;
+      checkAllReady();
       handleFirestoreError(error, OperationType.LIST, 'semesters');
     });
 
@@ -49,8 +60,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const unsubCourses = onSnapshot(qCourses, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Course));
       setCourses(data);
-      setLoading(false);
+      coursesReady = true;
+      checkAllReady();
     }, (error) => {
+      coursesReady = true;
+      checkAllReady();
       handleFirestoreError(error, OperationType.LIST, 'courses');
     });
 
@@ -76,7 +90,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const updateSemester = async (id: string, data: Partial<Semester>) => {
     if (!user) return;
     try {
-      await updateDoc(doc(db, 'semesters', id), data);
+      await updateDoc(doc(db, 'semesters', id), {
+        ...data,
+        updatedAt: new Date().toISOString()
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `semesters/${id}`);
     }
@@ -112,7 +129,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const updateCourse = async (id: string, data: Partial<Course>) => {
     if (!user) return;
     try {
-      await updateDoc(doc(db, 'courses', id), data);
+      await updateDoc(doc(db, 'courses', id), {
+        ...data,
+        updatedAt: new Date().toISOString()
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `courses/${id}`);
     }

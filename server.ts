@@ -5,9 +5,27 @@ import { fileURLToPath } from 'url';
 import cookieSession from 'cookie-session';
 import axios from 'axios';
 import dotenv from 'dotenv';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 dotenv.config();
+
+const GEMINI_MODEL = 'gemini-4-hydrogen';
+
+function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,7 +36,7 @@ async function startServer() {
 
   app.set('trust proxy', 1);
 
-  app.use(express.json());
+  app.use(express.json({ limit: '15mb' }));
   app.use(cookieSession({
     name: 'session',
     keys: [process.env.SESSION_SECRET || 'default-secret-key'],
@@ -144,6 +162,72 @@ async function startServer() {
   app.post('/api/session/logout', (req, res) => {
     req.session = null;
     res.json({ success: true });
+  });
+
+  // Server-side Gemini AI Route (gemini-4-hydrogen - Free Tier)
+  app.post('/api/ai/generate', async (req, res) => {
+    try {
+      const { contents, systemInstruction, thinkingLevel, responseMimeType, responseSchema } = req.body || {};
+      if (!contents) {
+        return res.status(400).json({ error: 'Missing required contents parameter.' });
+      }
+
+      const ai = getGeminiClient();
+      const config: Record<string, any> = {};
+
+      if (systemInstruction) {
+        config.systemInstruction = systemInstruction;
+      }
+      if (responseMimeType) {
+        config.responseMimeType = responseMimeType;
+      }
+      if (responseSchema) {
+        config.responseSchema = responseSchema;
+      }
+
+      const validThinkingLevels: Record<string, ThinkingLevel> = {
+        LOW: ThinkingLevel.LOW,
+        MEDIUM: ThinkingLevel.MEDIUM,
+        HIGH: ThinkingLevel.HIGH,
+        XHIGH: ThinkingLevel.XHIGH,
+      };
+      if (thinkingLevel && validThinkingLevels[thinkingLevel]) {
+        config.thinkingConfig = {
+          thinkingLevel: validThinkingLevels[thinkingLevel],
+        };
+      }
+
+      let lastError: any = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await ai.models.generateContent({
+            model: GEMINI_MODEL,
+            contents,
+            ...(Object.keys(config).length > 0 ? { config } : {}),
+          });
+          return res.json({
+            text: response.text || '',
+            model: GEMINI_MODEL,
+          });
+        } catch (err: any) {
+          lastError = err;
+          const status = err?.status || err?.code;
+          if (attempt === 0 && (status === 429 || (typeof status === 'number' && status >= 500))) {
+            await new Promise((r) => setTimeout(r, 800));
+            continue;
+          }
+          break;
+        }
+      }
+
+      const status = typeof lastError?.status === 'number' ? lastError.status : 500;
+      const message = lastError?.message || 'Failed to generate AI response.';
+      console.error('Gemini API error:', message);
+      return res.status(status).json({ error: message });
+    } catch (error: any) {
+      console.error('Server AI route error:', error);
+      return res.status(500).json({ error: error?.message || 'Internal AI server error' });
+    }
   });
 
   // Vite middleware for development

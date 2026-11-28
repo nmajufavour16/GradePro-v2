@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { calculateCGPA } from '../utils/gpa';
-import { GoogleGenAI } from '@google/genai';
+import { generateAIContent } from '../utils/aiClient';
 import ReactMarkdown from 'react-markdown';
 import { MessageCircle, Send, Loader2, Sparkles, Plus, X, ChevronLeft, ChevronRight, History, Trash2 } from 'lucide-react';
 import { ChatSession, ChatMessage } from '../types';
@@ -167,7 +167,6 @@ export default function FloatingAIChat() {
       });
 
       // Prepare history for Gemini
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const cgpa = calculateCGPA(semesters, courses);
       const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
       
@@ -202,14 +201,11 @@ export default function FloatingAIChat() {
         parts: [{ text: userMessage }]
       });
 
-      // Get AI response
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+      // Get AI response via server endpoint (gemini-4-hydrogen)
+      const response = await generateAIContent({
         contents: historyContents,
-        config: {
-          systemInstruction: context,
-          maxOutputTokens: 2048,
-        }
+        systemInstruction: context,
+        thinkingLevel: 'MEDIUM',
       });
       
       const aiResponse = response.text || 'I am not sure how to respond to that.';
@@ -226,9 +222,9 @@ export default function FloatingAIChat() {
       // Update session title if it's still "New Chat"
       const session = sessions.find(s => s.id === currentSessionId);
       if (session && (session.title === 'New Chat' || messages.length === 0)) {
-        const titleResponse = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this question: "${userMessage}". Output ONLY the title.` }] }]
+        const titleResponse = await generateAIContent({
+          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this question: "${userMessage}". Output ONLY the title.` }] }],
+          thinkingLevel: 'LOW',
         });
         const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || userMessage.substring(0, 30);
         

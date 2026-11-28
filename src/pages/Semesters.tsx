@@ -7,28 +7,48 @@ import { generateCurriculum } from '../utils/ai';
 import { Plus, Trash2, ChevronRight, BookOpen, Sparkles, Loader2 as LoaderIcon, FileUp } from 'lucide-react';
 import TranscriptScanner from '../components/TranscriptScanner';
 import { motion, AnimatePresence } from 'motion/react';
+import { SemestersSkeleton } from '../components/Skeletons';
+import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
 
 export default function Semesters() {
   const { user, profile } = useAuth();
-  const { semesters, courses, addSemester, deleteSemester } = useData();
+  const { semesters, courses, loading: dataLoading, addSemester, deleteSemester } = useData();
   const [isAdding, setIsAdding] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [level, setLevel] = useState('100L');
   const [name, setName] = useState('First Semester');
 
+  if (dataLoading) {
+    return <SemestersSkeleton />;
+  }
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    await addSemester({ level, name });
-    setIsAdding(false);
-    setLevel('100L');
-    setName('First Semester');
+    setIsSubmitting(true);
+    setFeedback(null);
+    try {
+      await addSemester({ level, name });
+      setIsAdding(false);
+      setLevel('100L');
+      setName('First Semester');
+      setFeedback({ type: 'success', message: `${level} ${name} added.` });
+    } catch (error) {
+      console.error('Error adding semester:', error);
+      setFeedback({ type: 'error', message: 'Failed to add semester. Please try again.' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleAutoGenerate = async () => {
     if (!profile || !user) return;
     
     setIsGenerating(true);
+    setFeedback(null);
     try {
       await generateCurriculum(
         profile.institution || 'University',
@@ -37,11 +57,26 @@ export default function Semesters() {
         user.uid
       );
       setIsAdding(false);
+      setFeedback({ type: 'success', message: `Generated ${level} curriculum.` });
     } catch (error) {
       console.error('Error auto-generating curriculum:', error);
-      alert('Failed to generate. Please try again.');
+      setFeedback({ type: 'error', message: 'Failed to generate curriculum. Please try again.' });
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleDeleteSemester = async (id: string) => {
+    setDeletingId(id);
+    setFeedback(null);
+    try {
+      await deleteSemester(id);
+      setFeedback({ type: 'success', message: 'Semester deleted.' });
+    } catch (error) {
+      console.error('Error deleting semester:', error);
+      setFeedback({ type: 'error', message: 'Failed to delete semester. Please try again.' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -75,6 +110,8 @@ export default function Semesters() {
       </div>
 
       {isScanning && <TranscriptScanner onClose={() => setIsScanning(false)} />}
+
+      <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <AnimatePresence>
       {isAdding && (
@@ -113,16 +150,16 @@ export default function Semesters() {
               <button
                 type="button"
                 onClick={() => setIsAdding(false)}
-                className="flex-1 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors"
-                disabled={isGenerating}
+                className="flex-1 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
+                disabled={isGenerating || isSubmitting}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleAutoGenerate}
-                disabled={isGenerating || !profile?.department}
-                className="flex-1 px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-slate-100 border border-indigo-200 transition-all shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center min-w-[140px]"
+                disabled={isGenerating || isSubmitting || !profile?.department}
+                className="flex-1 px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-slate-100 border border-indigo-200 transition-all shadow-sm active:scale-95 disabled:opacity-50 flex items-center justify-center min-w-[140px] whitespace-nowrap shrink-0"
                 title={!profile?.department ? 'Please set your department in profile first' : ''}
               >
                 {isGenerating ? (
@@ -134,10 +171,10 @@ export default function Semesters() {
               </button>
               <button
                 type="submit"
-                disabled={isGenerating}
-                className="flex-1 px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50"
+                disabled={isGenerating || isSubmitting}
+                className="flex-1 px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center min-w-[96px] whitespace-nowrap shrink-0"
               >
-                Save
+                {isSubmitting ? <LoaderIcon className="h-4 w-4 animate-spin" /> : 'Save'}
               </button>
             </div>
           </form>
@@ -182,14 +219,20 @@ export default function Semesters() {
                       <h3 className="text-xl font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">{semester.name}</h3>
                     </div>
                     <button
-                      onClick={() => deleteSemester(semester.id)}
-                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                      onClick={() => handleDeleteSemester(semester.id)}
+                      disabled={deletingId === semester.id}
+                      aria-label={`Delete ${semester.name}`}
+                      className={`p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ${deletingId === semester.id ? 'opacity-100 text-red-500' : 'opacity-0 group-hover:opacity-100'}`}
                     >
-                      <Trash2 className="h-5 w-5" />
+                      {deletingId === semester.id ? (
+                        <LoaderIcon className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-5 w-5" />
+                      )}
                     </button>
                   </div>
                   
-                  <div className="flex items-center justify-between mt-6 pt-6 border-t border-slate-100">
+                  <div className="flex items-center justify-between mt-6 pt-6 border-t border-slate-100 tabular-nums">
                     <div>
                       <p className="text-sm text-slate-500">GPA</p>
                       <p className="text-2xl font-bold text-slate-900">{gpa.toFixed(2)}</p>

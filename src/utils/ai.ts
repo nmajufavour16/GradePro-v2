@@ -1,10 +1,9 @@
-import { GoogleGenAI } from '@google/genai';
+import { generateAIContent } from './aiClient';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export async function generateCurriculum(institution: string, department: string, level: string, userId: string) {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY as string });
     const prompt = `
       You are an academic curriculum assistant. Please generate a solid, realistic set of standard courses for a student in the ${department} department at ${institution} for ${level}.
       Generate courses for two semesters: "First Semester" and "Second Semester".
@@ -27,9 +26,10 @@ export async function generateCurriculum(institution: string, department: string
       ]
     `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const response = await generateAIContent({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      thinkingLevel: 'MEDIUM',
+      responseMimeType: 'application/json',
     });
     
     // Clean JSON response (sometimes models include markdown backticks)
@@ -59,6 +59,8 @@ export async function generateCurriculum(institution: string, department: string
           title: course.title,
           units: course.units,
           grade: 'A', // default
+          gradePoint: 5.0,
+          category: 'Core',
           createdAt: new Date().toISOString()
         });
       }
@@ -73,7 +75,6 @@ export async function generateCurriculum(institution: string, department: string
 
 export async function generateCoursesForSemester(institution: string, department: string, level: string, semesterName: string, userId: string, semesterId: string) {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY as string });
     const prompt = `
       You are an academic curriculum assistant. Please generate a solid, realistic set of standard courses for a student in the ${department} department at ${institution} for ${level}, specifically for the "${semesterName}".
       
@@ -84,9 +85,10 @@ export async function generateCoursesForSemester(institution: string, department
       ]
     `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const response = await generateAIContent({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      thinkingLevel: 'MEDIUM',
+      responseMimeType: 'application/json',
     });
     
     const rawText = response.text || '';
@@ -106,6 +108,8 @@ export async function generateCoursesForSemester(institution: string, department
         title: course.title,
         units: course.units,
         grade: 'A', // default
+        gradePoint: 5.0,
+        category: 'Core',
         createdAt: new Date().toISOString()
       });
       addedCourses.push({ id: courseRef.id, ...course });
@@ -119,7 +123,6 @@ export async function generateCoursesForSemester(institution: string, department
 
 export async function scanTranscript(fileBase64: string, mimeType: string) {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY as string });
     const prompt = `
       You are an expert academic transcript parser. Extract courses from this transcript image/PDF.
       For each course, find:
@@ -147,8 +150,7 @@ export async function scanTranscript(fileBase64: string, mimeType: string) {
       Do not include markdown blocks or any other text.
     `;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-pro',
+    const response = await generateAIContent({
       contents: [
         {
           role: 'user',
@@ -163,6 +165,8 @@ export async function scanTranscript(fileBase64: string, mimeType: string) {
           ],
         }
       ],
+      thinkingLevel: 'HIGH',
+      responseMimeType: 'application/json',
     });
 
     const rawText = response.text || '';
