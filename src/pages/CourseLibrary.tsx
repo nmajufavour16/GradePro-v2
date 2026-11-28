@@ -119,7 +119,7 @@ export default function CourseLibrary() {
         Use clear headings and professional yet encouraging tone. Use markdown.
       `;
       const result = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.7-flash',
         contents: prompt,
       });
       setAiTips(result.text || '');

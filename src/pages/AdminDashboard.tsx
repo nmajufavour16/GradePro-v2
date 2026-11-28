@@ -41,7 +41,8 @@ const COMMON_DEPARTMENTS = [
   "Accounting", "Agricultural Economics", "Anatomy", "Architecture", "Biochemistry", 
   "Business Administration", "Chemical Engineering", "Chemistry", "Civil Engineering", 
   "Computer Science", "Dentistry", "Economics", "Electrical/Electronics Engineering", 
-  "English Language", "Estate Management", "Finance", "History and International Studies", 
+  "English Language", "Estate Management", "Finance", "History and International Studies",
+  "Industrial Chemistry and Petroleum Technology", "Information Technology", 
   "Law", "Mass Communication", "Mathematics", "Mechanical Engineering", "Medicine and Surgery", 
   "Microbiology", "Nursing Science", "Pharmacy", "Physics", "Physiology", "Political Science", 
   "Psychology", "Public Administration", "Sociology", "Statistics", "Surveying and Geoinformatics"

@@ -267,7 +267,7 @@ export default function AIChat() {
       });
 
       // Select model based on input
-      const modelName = 'gemini-2.5-flash'; // Both vision and text work fine on flash, less likely to hit quota or permission issues
+      const modelName = 'gemini-3.7-flash'; // Both vision and text work fine on flash, less likely to hit quota or permission issues
       const config: any = {
         systemInstruction: context,
         maxOutputTokens: 4096,
@@ -295,7 +295,7 @@ export default function AIChat() {
       const session = sessions.find(s => s.id === currentSessionId);
       if (session && (session.title === 'New Chat' || messages.length === 0)) {
         const titleResponse = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.7-flash',
           contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.` }] }]
         });
         const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || (userMessage ? userMessage.substring(0, 30) : 'Image Analysis');

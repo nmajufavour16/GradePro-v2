@@ -92,7 +92,7 @@ export default function Settings() {
   const faqs = [
     { q: 'How is my CGPA calculated?', a: 'Your CGPA is calculated by dividing your total grade points by your total units across all semesters. The grade points for a course are determined by multiplying the units of the course by the point value of your grade based on your selected grading scale.' },
     { q: 'Can I change my grading scale later?', a: 'Yes! You can change your grading scale at any time from this Account Details settings page. All your past courses will automatically recalculate to fit the new scale.' },
-    { q: 'How does the PDF transcript scanner work?', a: 'Our transcript scanner uses secure AI (Google Gemini) to read the text inside your PDF file and extract your course names, codes, units, and grades. The physical PDF is never permanently stored on our servers.' },
+    { q: 'How does the PDF transcript scanner work?', a: 'Our transcript scanner uses secure AI (Gemini) to read the text inside your PDF file and extract your course names, codes, units, and grades. The physical PDF is never permanently stored on our servers.' },
     { q: 'Can I export my transcript or data?', a: 'Currently, export functionality is limited. However, you can use the "Generate Academic Report" button on the Dashboard to get a text summary. We are actively working on adding full PDF transcript generation soon.' },
     { q: 'Is my data secure and private?', a: 'Yes! We use industry-standard encryption for your data via Google Firebase. Your personal grades and courses are entirely private to your account and cannot be seen by other users.' },
     { q: 'Who can see my course reviews?', a: 'Reviews added to the Community Course Library are public. However, if you prefer, you can check the "Post Anonymously" toggle when writing a review to hide your name from the public.' },
@@ -451,7 +451,7 @@ export default function Settings() {
                       <p className="mb-6 text-slate-500">Last Updated: May 12, 2026</p>
                       
                       <p className="mb-4">
-                        At GradePro, accessible from gradepro-v2.vercel.app, one of our main priorities is the privacy of our visitors and users. This Privacy Policy document contains types of information that is collected and recorded by GradePro and how we use it. If you have additional questions or require more information about our Privacy Policy, do not hesitate to contact us.
+                        At GradePro, one of our main priorities is the privacy of our visitors and users. This Privacy Policy document contains types of information that is collected and recorded by GradePro and how we use it. If you have additional questions or require more information about our Privacy Policy, do not hesitate to contact us.
                       </p>
 
                       <h4 className="text-lg font-bold text-slate-900 border-b border-slate-100 pb-2 mt-8 mb-4">1. Information We Collect</h4>
