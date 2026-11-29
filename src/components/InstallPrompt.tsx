@@ -7,7 +7,6 @@ export default function InstallPrompt() {
   const { isInstallable, isIOS, isStandalone, promptInstall } = usePWAInstall();
   const [dismissed, setDismissed] = useState(false);
 
-  // Don't show if already installed, dismissed, or not installable and not iOS
   if (isStandalone || dismissed) return null;
   if (!isInstallable && !isIOS) return null;
 
@@ -19,11 +18,11 @@ export default function InstallPrompt() {
         exit={{ opacity: 0, y: 50 }}
         className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 flex items-start gap-4"
       >
-        <div className="bg-indigo-100 p-2 rounded-xl text-indigo-600 mt-1">
+        <div className="bg-indigo-100 p-2 rounded-xl text-indigo-600 mt-1 shrink-0">
           <Download className="w-5 h-5" />
         </div>
         
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <h3 className="font-bold text-slate-900">Install GradePro</h3>
           <p className="text-sm text-slate-500 mt-1">
             {isIOS ? (
@@ -45,7 +44,8 @@ export default function InstallPrompt() {
         
         <button 
           onClick={() => setDismissed(true)}
-          className="text-slate-400 hover:text-slate-600 p-1"
+          className="text-slate-400 hover:text-slate-600 p-1 shrink-0"
+          aria-label="Dismiss install prompt"
         >
           <X className="w-5 h-5" />
         </button>

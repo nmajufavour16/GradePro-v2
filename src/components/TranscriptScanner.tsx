@@ -1,10 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useData } from '../contexts/DataContext';
 import { scanTranscript } from '../utils/ai';
 import { getGradePoint, inferCourseCategory } from '../utils/gpa';
-import { FileUp, Loader2, CheckCircle, AlertCircle, X, Hash } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { FileUp, Loader2, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { motion } from 'motion/react';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -14,7 +13,6 @@ interface TranscriptScannerProps {
 
 export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
   const { user, profile } = useAuth();
-  const { semesters, courses } = useData();
   const [file, setFile] = useState<File | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [results, setResults] = useState<any>(null);
@@ -109,27 +107,29 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92dvh]"
       >
-        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-indigo-600 text-white">
+        <div className="p-4 sm:p-6 border-b border-slate-100 flex justify-between items-center bg-indigo-600 text-white shrink-0">
           <div>
-            <h2 className="text-xl font-bold">AI Transcript Scanner</h2>
-            <p className="text-indigo-100 text-sm">Upload your result slip to auto-fill your grades</p>
+            <h2 className="text-lg sm:text-xl font-bold">AI Transcript Scanner</h2>
+            <p className="text-indigo-100 text-xs sm:text-sm">Upload your result slip to auto-fill your grades</p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
-            <X className="h-6 w-6" />
+          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors" aria-label="Close scanner">
+            <X className="h-5 w-5 sm:h-6 sm:w-6" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {!results ? (
             <div className={`
-              border-2 border-dashed rounded-2xl p-12 flex flex-col items-center justify-center transition-colors
-              ${file ? 'border-indigo-300 bg-indigo-50/30' : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'}
+              border-2 border-dashed rounded-2xl p-6 sm:p-12 flex flex-col items-center justify-center transition-colors
+              ${file
+                ? 'border-indigo-300 bg-indigo-50/30'
+                : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'}
             `}>
               <input 
                 type="file" 
@@ -140,14 +140,14 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
               />
               
               <div className={`p-4 rounded-full mb-4 ${file ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-100 text-slate-400'}`}>
-                <FileUp className="h-10 w-10" />
+                <FileUp className="h-9 w-9 sm:h-10 sm:w-10" />
               </div>
 
               {file ? (
-                <div className="text-center">
-                  <p className="font-medium text-slate-900">{file.name}</p>
+                <div className="text-center w-full">
+                  <p className="font-medium text-slate-900 break-all">{file.name}</p>
                   <p className="text-sm text-slate-500 mb-6">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                  <div className="flex space-x-3 justify-center">
+                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
                     <button 
                       onClick={() => fileInputRef.current?.click()}
                       className="px-4 py-2 text-indigo-600 font-medium hover:bg-indigo-50 rounded-xl transition-colors"
@@ -157,7 +157,7 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
                     <button 
                       onClick={handleScan}
                       disabled={isScanning}
-                      className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
+                      className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors flex items-center justify-center disabled:opacity-50"
                     >
                       {isScanning ? (
                         <>
@@ -185,20 +185,20 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="flex items-center space-x-3 text-emerald-600 bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
-                <CheckCircle className="h-6 w-6" />
-                <span className="font-bold">Scan Complete! We found {results.semesters.length} semesters.</span>
+              <div className="flex items-center space-x-3 text-emerald-700 bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
+                <CheckCircle className="h-6 w-6 shrink-0" />
+                <span className="font-bold text-sm sm:text-base">Scan Complete! We found {results.semesters.length} semesters.</span>
               </div>
 
               <div className="space-y-4">
                 {results.semesters.map((sem: any, idx: number) => (
                   <div key={idx} className="border border-slate-200 rounded-2xl overflow-hidden">
-                    <div className="bg-slate-50 p-3 flex justify-between items-center border-b border-slate-200">
-                      <span className="font-bold text-slate-900">{sem.level} - {sem.name}</span>
-                      <span className="text-xs font-medium text-slate-500 uppercase">{sem.courses.length} Courses</span>
+                    <div className="bg-slate-50 p-3 flex justify-between items-center border-b border-slate-200 gap-2">
+                      <span className="font-bold text-slate-900 text-sm sm:text-base">{sem.level} - {sem.name}</span>
+                      <span className="text-xs font-medium text-slate-500 uppercase shrink-0">{sem.courses.length} Courses</span>
                     </div>
-                    <div className="p-3 bg-white">
-                      <table className="w-full text-sm">
+                    <div className="p-3 bg-white overflow-x-auto">
+                      <table className="w-full text-sm min-w-[440px]">
                         <thead className="text-left border-b border-slate-100">
                           <tr>
                             <th className="py-2 font-semibold text-slate-600">Code</th>
@@ -211,10 +211,10 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
                         <tbody className="divide-y divide-slate-50">
                           {sem.courses.map((c: any, cidx: number) => (
                             <tr key={cidx}>
-                              <td className="py-2 font-medium text-slate-900">{c.code}</td>
-                              <td className="py-2 text-slate-500 truncate max-w-[150px]">{c.title}</td>
-                              <td className="py-2 text-center text-[10px] font-bold text-indigo-400 uppercase">{inferCourseCategory(c)}</td>
-                              <td className="py-2 text-center text-slate-900 font-medium">{c.units}</td>
+                              <td className="py-2 font-medium text-slate-900 pr-2">{c.code}</td>
+                              <td className="py-2 text-slate-500 truncate max-w-[160px] pr-2">{c.title}</td>
+                              <td className="py-2 text-center text-[10px] font-bold text-indigo-600 uppercase">{inferCourseCategory(c)}</td>
+                              <td className="py-2 text-center text-slate-900 font-medium tabular-nums">{c.units}</td>
                               <td className="py-2 text-center">
                                 <span className="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md font-bold">
                                   {(c.grade || 'A').trim().toUpperCase()}
@@ -229,7 +229,7 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
                 ))}
               </div>
 
-              <div className="flex space-x-3 pt-4 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-slate-100">
                 <button 
                   onClick={() => setResults(null)}
                   className="flex-1 px-4 py-3 bg-slate-100 text-slate-700 font-bold rounded-2xl hover:bg-slate-200 transition-colors"
@@ -239,7 +239,7 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
                 <button 
                   onClick={handleImport}
                   disabled={isScanning}
-                  className="flex-[2] px-4 py-3 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200 flex items-center justify-center"
+                  className="flex-[2] px-4 py-3 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/20 flex items-center justify-center"
                 >
                   {isScanning ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -255,9 +255,9 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
             <motion.div 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex items-center space-x-3 text-red-600 bg-red-50 p-4 rounded-2xl border border-red-100"
+              className="flex items-start space-x-3 text-red-700 bg-red-50 p-4 rounded-2xl border border-red-100"
             >
-              <AlertCircle className="h-5 w-5" />
+              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
               <p className="text-sm font-medium">{error}</p>
             </motion.div>
           )}

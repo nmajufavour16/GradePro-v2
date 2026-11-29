@@ -1,18 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { collection, doc, getDoc, getDocs, setDoc, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AppMetadata, UserProfile } from '../types';
-import { 
-  Users, 
-  BookOpen, 
-  Settings, 
-  Plus, 
-  Trash2, 
-  Save, 
-  BarChart3, 
+import {
+  Users,
+  BookOpen,
+  Plus,
+  Trash2,
+  Save,
+  BarChart3,
   Search,
-  ChevronRight,
   ShieldCheck,
   Database,
   Loader2
@@ -21,9 +19,9 @@ import { AdminSkeleton } from '../components/Skeletons';
 import { InlineFeedback, FeedbackState } from '../components/InlineFeedback';
 
 const NIGERIAN_UNIVERSITIES = [
-  "University of Ibadan (UI)", "Obafemi Awolowo University (OAU)", "University of Lagos (UNILAG)", 
-  "Ahmadu Bello University (ABU)", "University of Nigeria, Nsukka (UNN)", "University of Ilorin (UNILORIN)", 
-  "Covenant University (CU)", "Babcock University", "Afe Babalola University (ABUAD)", 
+  "University of Ibadan (UI)", "Obafemi Awolowo University (OAU)", "University of Lagos (UNILAG)",
+  "Ahmadu Bello University (ABU)", "University of Nigeria, Nsukka (UNN)", "University of Ilorin (UNILORIN)",
+  "Covenant University (CU)", "Babcock University", "Afe Babalola University (ABUAD)",
   "Lagos State University (LASU)", "University of Benin (UNIBEN)", "University of Port Harcourt (UNIPORT)",
   "Federal University of Technology, Minna (FUTMINNA)", "Federal University of Technology, Akure (FUTA)",
   "Federal University of Technology, Owerri (FUTO)", "Nnamdi Azikiwe University (UNIZIK)",
@@ -35,24 +33,23 @@ const NIGERIAN_UNIVERSITIES = [
 ];
 
 const COMMON_FACULTIES = [
-  "Agriculture", "Arts", "Basic Medical Sciences", "Clinical Sciences", "Dentistry", 
-  "Education", "Engineering", "Environmental Sciences", "Law", "Management Sciences", 
+  "Agriculture", "Arts", "Basic Medical Sciences", "Clinical Sciences", "Dentistry",
+  "Education", "Engineering", "Environmental Sciences", "Law", "Management Sciences",
   "Pharmacy", "Science", "Social Sciences", "Veterinary Medicine", "Communication and Media Studies"
 ];
 
 const COMMON_DEPARTMENTS = [
-  "Accounting", "Agricultural Economics", "Anatomy", "Architecture", "Biochemistry", 
-  "Business Administration", "Chemical Engineering", "Chemistry", "Civil Engineering", 
-  "Computer Science", "Dentistry", "Economics", "Electrical/Electronics Engineering", 
+  "Accounting", "Agricultural Economics", "Anatomy", "Architecture", "Biochemistry",
+  "Business Administration", "Chemical Engineering", "Chemistry", "Civil Engineering",
+  "Computer Science", "Dentistry", "Economics", "Electrical/Electronics Engineering",
   "English Language", "Estate Management", "Finance", "History and International Studies",
-  "Industrial Chemistry and Petroleum Technology", "Information Technology", 
-  "Law", "Mass Communication", "Mathematics", "Mechanical Engineering", "Medicine and Surgery", 
-  "Microbiology", "Nursing Science", "Pharmacy", "Physics", "Physiology", "Political Science", 
+  "Industrial Chemistry and Petroleum Technology", "Information Technology",
+  "Law", "Mass Communication", "Mathematics", "Mechanical Engineering", "Medicine and Surgery",
+  "Microbiology", "Nursing Science", "Pharmacy", "Physics", "Physiology", "Political Science",
   "Psychology", "Public Administration", "Sociology", "Statistics", "Surveying and Geoinformatics"
 ];
 
 const COMMON_COURSES = [
-  // General Studies (GST)
   { code: "GST111", title: "Communication in English I", units: 2 },
   { code: "GST112", title: "Logic, Philosophy and Human Existence", units: 2 },
   { code: "GST113", title: "Nigerian Peoples and Culture", units: 2 },
@@ -62,8 +59,6 @@ const COMMON_COURSES = [
   { code: "GST211", title: "History and Philosophy of Science", units: 2 },
   { code: "GST212", title: "Peace and Conflict Resolution", units: 2 },
   { code: "GST221", title: "Entrepreneurship and Innovation", units: 2 },
-
-  // Sciences
   { code: "MTH101", title: "Elementary Mathematics I (Algebra and Trigonometry)", units: 3 },
   { code: "MTH102", title: "Elementary Mathematics II (Calculus)", units: 3 },
   { code: "MTH201", title: "Mathematical Methods I", units: 3 },
@@ -81,8 +76,6 @@ const COMMON_COURSES = [
   { code: "BIO108", title: "General Biology Practical II", units: 1 },
   { code: "STA111", title: "Descriptive Statistics", units: 3 },
   { code: "STA112", title: "Probability I", units: 3 },
-
-  // Computing & IT (100 - 400 Level)
   { code: "CSC101", title: "Introduction to Computer Science", units: 3 },
   { code: "CSC102", title: "Introduction to Problem Solving", units: 3 },
   { code: "CSC201", title: "Computer Programming I", units: 3 },
@@ -107,29 +100,21 @@ const COMMON_COURSES = [
   { code: "CSC415", title: "Computer Graphics and Visualization", units: 3 },
   { code: "CSC421", title: "Human-Computer Interaction", units: 2 },
   { code: "CSC499", title: "Project", units: 6 },
-
-  // Software Engineering
   { code: "SEN201", title: "Introduction to Software Engineering", units: 3 },
   { code: "SEN301", title: "Software Requirements Engineering", units: 3 },
   { code: "SEN302", title: "Software Architecture and Design", units: 3 },
   { code: "SEN401", title: "Software Testing and Quality Assurance", units: 3 },
   { code: "SEN402", title: "Software Project Management", units: 3 },
-
-  // Cybersecurity
   { code: "CYB201", title: "Introduction to Cybersecurity", units: 3 },
   { code: "CYB301", title: "Cryptography and Network Security", units: 3 },
   { code: "CYB302", title: "Ethical Hacking and Penetration Testing", units: 3 },
   { code: "CYB401", title: "Digital Forensics and Incident Response", units: 3 },
   { code: "CYB402", title: "Information Security Policy and Law", units: 2 },
-
-  // Information Technology / Systems
   { code: "IFT201", title: "Web Technologies and Development", units: 3 },
   { code: "IFT301", title: "Systems Analysis and Design", units: 3 },
   { code: "IFT302", title: "Information Security", units: 3 },
   { code: "IFT401", title: "Cloud Computing", units: 3 },
   { code: "IFT402", title: "Internet of Things (IoT)", units: 3 },
-
-  // Engineering
   { code: "ENG101", title: "Workshop Practice I", units: 1 },
   { code: "ENG102", title: "Workshop Practice II", units: 1 },
   { code: "ENG103", title: "Engineering Drawing I", units: 2 },
@@ -138,8 +123,6 @@ const COMMON_COURSES = [
   { code: "MEE202", title: "Engineering Mechanics II (Dynamics)", units: 3 },
   { code: "EEE201", title: "Basic Electrical Engineering I", units: 3 },
   { code: "EEE202", title: "Basic Electrical Engineering II", units: 3 },
-
-  // Social Sciences & Management
   { code: "ECO101", title: "Principles of Economics I", units: 3 },
   { code: "ECO102", title: "Principles of Economics II", units: 3 },
   { code: "ACC101", title: "Introduction to Financial Accounting I", units: 3 },
@@ -151,20 +134,14 @@ const COMMON_COURSES = [
   { code: "SOC101", title: "Introduction to Sociology", units: 3 },
   { code: "PSY101", title: "Introduction to Psychology", units: 3 },
   { code: "MAC101", title: "Introduction to Mass Communication", units: 3 },
-
-  // Arts & Humanities
   { code: "ENG111", title: "Spoken English", units: 3 },
   { code: "ENG112", title: "Introduction to Literature in English", units: 3 },
   { code: "HIS101", title: "History of Africa from 1500 to 1800", units: 3 },
   { code: "PHI101", title: "Introduction to Philosophy", units: 3 },
-
-  // Law
   { code: "LAW101", title: "Legal Method I", units: 3 },
   { code: "LAW102", title: "Legal Method II", units: 3 },
   { code: "LAW201", title: "Law of Contract I", units: 4 },
   { code: "LAW202", title: "Law of Contract II", units: 4 },
-
-  // Medical & Health Sciences
   { code: "ANA201", title: "Gross Anatomy I", units: 3 },
   { code: "ANA202", title: "Gross Anatomy II", units: 3 },
   { code: "PHS201", title: "General Physiology I", units: 3 },
@@ -173,8 +150,6 @@ const COMMON_COURSES = [
   { code: "BCH202", title: "General Biochemistry II", units: 3 },
   { code: "MCB201", title: "General Microbiology I", units: 3 },
   { code: "MCB202", title: "General Microbiology II", units: 3 },
-
-  // Agriculture
   { code: "AGR101", title: "Introduction to Agriculture", units: 2 },
   { code: "AGR201", title: "General Agriculture", units: 2 }
 ];
@@ -193,13 +168,11 @@ export default function AdminDashboard() {
   const [isSavingMeta, setIsSavingMeta] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
-  // Metadata editing state
   const [newInstitution, setNewInstitution] = useState('');
   const [newFaculty, setNewFaculty] = useState('');
   const [newDepartment, setNewDepartment] = useState('');
   const [newCourse, setNewCourse] = useState({ code: '', title: '', units: 3 });
 
-  // Users Tab State
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'date_desc' | 'date_asc' | 'level_asc' | 'level_desc'>('date_desc');
 
@@ -208,13 +181,11 @@ export default function AdminDashboard() {
 
     const fetchData = async () => {
       try {
-        // Fetch Metadata
         const metaRef = doc(db, 'metadata', 'app-config');
         const metaSnap = await getDoc(metaRef);
         if (metaSnap.exists()) {
           setMetadata({ id: metaSnap.id, ...metaSnap.data() } as AppMetadata);
         } else {
-          // Initialize empty metadata if it doesn't exist
           const initialMeta: Omit<AppMetadata, 'id'> = {
             institutions: [],
             faculties: [],
@@ -224,7 +195,6 @@ export default function AdminDashboard() {
           setMetadata({ id: 'app-config', ...initialMeta } as AppMetadata);
         }
 
-        // Fetch Users
         const usersSnap = await getDocs(collection(db, 'users'));
         const loadedUsers = usersSnap.docs.map(doc => ({
           uid: doc.id,
@@ -232,7 +202,6 @@ export default function AdminDashboard() {
         })) as UserProfile[];
         setUsers(loadedUsers);
 
-        // Fetch Stats
         const semestersSnap = await getDocs(collection(db, 'semesters'));
         const coursesSnap = await getDocs(collection(db, 'courses'));
 
@@ -309,29 +278,27 @@ export default function AdminDashboard() {
 
   const handleSeedData = async () => {
     if (!metadata) return;
-    
+
     try {
       const updated = { ...metadata };
-      
-      // Merge uniquely
+
       NIGERIAN_UNIVERSITIES.forEach(uni => {
         if (!updated.institutions.includes(uni)) updated.institutions.push(uni);
       });
-      
+
       COMMON_FACULTIES.forEach(fac => {
         if (!updated.faculties.includes(fac)) updated.faculties.push(fac);
       });
-      
+
       COMMON_DEPARTMENTS.forEach(dep => {
         if (!updated.departments.includes(dep)) updated.departments.push(dep);
       });
-      
+
       COMMON_COURSES.forEach(course => {
         const exists = updated.courseTemplates.some(c => c.code === course.code);
         if (!exists) updated.courseTemplates.push(course);
       });
 
-      // Sort alphabetically for better UX
       updated.institutions.sort();
       updated.faculties.sort();
       updated.departments.sort();
@@ -348,14 +315,14 @@ export default function AdminDashboard() {
   const processedUsers = [...users]
     .filter(u => {
       const q = searchQuery.toLowerCase();
-      return (u.displayName?.toLowerCase().includes(q)) || 
-             (u.email?.toLowerCase().includes(q)) || 
-             (u.institution?.toLowerCase().includes(q));
+      return (u.displayName?.toLowerCase().includes(q)) ||
+        (u.email?.toLowerCase().includes(q)) ||
+        (u.institution?.toLowerCase().includes(q));
     })
     .sort((a, b) => {
       const [field, order] = sortBy.split('_');
       const multiplier = order === 'asc' ? 1 : -1;
-      
+
       if (field === 'name') {
         const nameA = (a.displayName || a.email || '').toLowerCase();
         const nameB = (b.displayName || b.email || '').toLowerCase();
@@ -365,7 +332,6 @@ export default function AdminDashboard() {
         const lvB = b.level || '';
         return lvA.localeCompare(lvB) * multiplier;
       } else {
-        // date
         const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return (dateA - dateB) * multiplier;
@@ -373,13 +339,13 @@ export default function AdminDashboard() {
     });
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Admin Dashboard</h1>
-          <p className="text-slate-600">Manage institutions, users, and academic metadata.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Admin Dashboard</h1>
+          <p className="text-sm sm:text-base text-slate-600">Manage institutions, users, and academic metadata.</p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {activeTab === 'metadata' && (
             <button
               onClick={handleSeedData}
@@ -389,22 +355,28 @@ export default function AdminDashboard() {
               <span>Seed Nigerian Data</span>
             </button>
           )}
-          <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1">
+          <div className="flex bg-white rounded-xl shadow-sm border border-slate-200 p-1 overflow-x-auto max-w-full">
             <button
               onClick={() => setActiveTab('overview')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'overview' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                activeTab === 'overview' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
             >
               Overview
             </button>
             <button
               onClick={() => setActiveTab('users')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'users' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                activeTab === 'users' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
             >
               Users
             </button>
             <button
               onClick={() => setActiveTab('metadata')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'metadata' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                activeTab === 'metadata' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+              }`}
             >
               Metadata
             </button>
@@ -415,8 +387,8 @@ export default function AdminDashboard() {
       <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 tabular-nums">
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 tabular-nums">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div className="p-3 bg-blue-50 rounded-xl">
                 <Users className="h-6 w-6 text-blue-600" />
@@ -425,7 +397,7 @@ export default function AdminDashboard() {
             </div>
             <p className="text-3xl font-bold text-slate-900">{stats.totalUsers}</p>
           </div>
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div className="p-3 bg-indigo-50 rounded-xl">
                 <BookOpen className="h-6 w-6 text-indigo-600" />
@@ -434,7 +406,7 @@ export default function AdminDashboard() {
             </div>
             <p className="text-3xl font-bold text-slate-900">{stats.totalSemesters}</p>
           </div>
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+          <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <div className="p-3 bg-emerald-50 rounded-xl">
                 <BarChart3 className="h-6 w-6 text-emerald-600" />
@@ -448,7 +420,7 @@ export default function AdminDashboard() {
 
       {activeTab === 'users' && (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h3 className="text-lg font-bold text-slate-900">Registered Users</h3>
             <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
               <div className="relative w-full sm:w-auto">
@@ -458,13 +430,13 @@ export default function AdminDashboard() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search users..."
-                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border-transparent focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-xl text-sm transition-all outline-none"
+                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 rounded-xl text-sm transition-all outline-none"
                 />
               </div>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="w-full sm:w-auto px-4 py-2 bg-slate-50 border-transparent focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-xl text-sm transition-all outline-none cursor-pointer text-slate-600"
+                className="w-full sm:w-auto px-4 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 rounded-xl text-sm transition-all outline-none cursor-pointer text-slate-700"
               >
                 <option value="name_asc">Name (A-Z)</option>
                 <option value="name_desc">Name (Z-A)</option>
@@ -476,36 +448,36 @@ export default function AdminDashboard() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full text-left min-w-[640px]">
               <thead>
-                <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
-                  <th className="px-6 py-4 font-semibold">User</th>
-                  <th className="px-6 py-4 font-semibold">Institution</th>
-                  <th className="px-6 py-4 font-semibold">Level</th>
-                  <th className="px-6 py-4 font-semibold">Role</th>
-                  <th className="px-6 py-4 font-semibold">Joined</th>
+                <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 font-semibold">User</th>
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 font-semibold">Institution</th>
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 font-semibold">Level</th>
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 font-semibold">Role</th>
+                  <th className="px-4 sm:px-6 py-3.5 sm:py-4 font-semibold">Joined</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {processedUsers.map(user => (
                   <tr key={user.uid} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4">
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4">
                       <div className="flex items-center">
-                        <img src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName}&background=random`} className="h-8 w-8 rounded-full mr-3" alt="" />
-                        <div>
-                          <p className="text-sm font-medium text-slate-900">{user.displayName}</p>
-                          <p className="text-xs text-slate-500">{user.email}</p>
+                        <img src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName}&background=random`} className="h-8 w-8 rounded-full mr-3 shrink-0" alt="" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">{user.displayName}</p>
+                          <p className="text-xs text-slate-500 truncate">{user.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{user.institution || 'N/A'}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{user.level || 'N/A'}</td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-sm text-slate-600">{user.institution || 'N/A'}</td>
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-sm text-slate-600">{user.level || 'N/A'}</td>
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4">
                       <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${user.role === 'admin' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}`}>
                         {user.role}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-500">
+                    <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-sm text-slate-500">
                       {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
                     </td>
                   </tr>
@@ -517,38 +489,36 @@ export default function AdminDashboard() {
       )}
 
       {activeTab === 'metadata' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Institutions, Faculties, Departments */}
-          <div className="space-y-8">
-            <MetadataSection 
-              title="Institutions" 
-              items={metadata?.institutions || []} 
-              onAdd={(v) => addItem('institutions', v, setNewInstitution)} 
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+          <div className="space-y-6 sm:space-y-8">
+            <MetadataSection
+              title="Institutions"
+              items={metadata?.institutions || []}
+              onAdd={(v) => addItem('institutions', v, setNewInstitution)}
               onRemove={(i) => removeItem('institutions', i)}
               inputValue={newInstitution}
               setInputValue={setNewInstitution}
             />
-            <MetadataSection 
-              title="Faculties" 
-              items={metadata?.faculties || []} 
-              onAdd={(v) => addItem('faculties', v, setNewFaculty)} 
+            <MetadataSection
+              title="Faculties"
+              items={metadata?.faculties || []}
+              onAdd={(v) => addItem('faculties', v, setNewFaculty)}
               onRemove={(i) => removeItem('faculties', i)}
               inputValue={newFaculty}
               setInputValue={setNewFaculty}
             />
-            <MetadataSection 
-              title="Departments" 
-              items={metadata?.departments || []} 
-              onAdd={(v) => addItem('departments', v, setNewDepartment)} 
+            <MetadataSection
+              title="Departments"
+              items={metadata?.departments || []}
+              onAdd={(v) => addItem('departments', v, setNewDepartment)}
               onRemove={(i) => removeItem('departments', i)}
               inputValue={newDepartment}
               setInputValue={setNewDepartment}
             />
           </div>
 
-          {/* Course Templates */}
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full">
-            <div className="flex items-center justify-between mb-6">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6">
               <h3 className="text-lg font-bold text-slate-900">Course Templates</h3>
               <button
                 onClick={handleSaveMetadata}
@@ -561,20 +531,20 @@ export default function AdminDashboard() {
             </div>
 
             <div className="space-y-4 mb-6">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
                   type="text"
                   placeholder="Code"
                   value={newCourse.code}
                   onChange={(e) => setNewCourse({ ...newCourse, code: e.target.value.toUpperCase() })}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-lg text-sm outline-none focus:border-indigo-500"
                 />
                 <input
                   type="text"
                   placeholder="Title"
                   value={newCourse.title}
                   onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-lg text-sm outline-none focus:border-indigo-500"
                 />
                 <div className="flex space-x-2">
                   <input
@@ -582,7 +552,7 @@ export default function AdminDashboard() {
                     placeholder="Units"
                     value={newCourse.units}
                     onChange={(e) => setNewCourse({ ...newCourse, units: parseInt(e.target.value) || 0 })}
-                    className="w-16 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                    className="w-20 px-3 py-2 bg-slate-50 border border-slate-200 text-slate-900 rounded-lg text-sm outline-none focus:border-indigo-500"
                   />
                   <button onClick={addCourseTemplate} className="flex-1 bg-indigo-50 text-indigo-600 p-2 rounded-lg hover:bg-indigo-100">
                     <Plus className="h-5 w-5 mx-auto" />
@@ -591,21 +561,21 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2">
+            <div className="flex-1 overflow-y-auto space-y-2 max-h-[500px]">
               {metadata?.courseTemplates.map((course, idx) => (
-                <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 group">
-                  <div>
+                <div key={idx} className="flex items-center justify-between gap-2 p-3 bg-slate-50 rounded-xl border border-slate-100 group">
+                  <div className="min-w-0">
                     <span className="font-bold text-indigo-600 text-xs mr-2">{course.code}</span>
-                    <span className="text-sm text-slate-700">{course.title}</span>
-                    <span className="ml-2 text-[10px] text-slate-400 font-medium uppercase">{course.units} Units</span>
+                    <span className="text-sm text-slate-700 break-words">{course.title}</span>
+                    <span className="ml-2 text-[10px] text-slate-400 font-medium uppercase whitespace-nowrap">{course.units} Units</span>
                   </div>
-                  <button 
+                  <button
                     onClick={() => {
                       const updated = { ...metadata };
                       updated.courseTemplates.splice(idx, 1);
                       setMetadata(updated);
                     }}
-                    className="p-1 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="p-1 text-slate-400 hover:text-red-500 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -619,16 +589,16 @@ export default function AdminDashboard() {
   );
 }
 
-function MetadataSection({ title, items, onAdd, onRemove, inputValue, setInputValue }: { 
-  title: string, 
-  items: string[], 
-  onAdd: (v: string) => void, 
+function MetadataSection({ title, items, onAdd, onRemove, inputValue, setInputValue }: {
+  title: string,
+  items: string[],
+  onAdd: (v: string) => void,
   onRemove: (i: number) => void,
   inputValue: string,
   setInputValue: (v: string) => void
 }) {
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+    <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200">
       <h3 className="text-lg font-bold text-slate-900 mb-4">{title}</h3>
       <div className="flex space-x-2 mb-4">
         <input
@@ -636,17 +606,17 @@ function MetadataSection({ title, items, onAdd, onRemove, inputValue, setInputVa
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder={`Add ${title.toLowerCase()}...`}
-          className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-500"
+          className="flex-1 min-w-0 px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl text-sm outline-none focus:border-indigo-500"
         />
-        <button onClick={() => onAdd(inputValue)} className="p-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700">
+        <button onClick={() => onAdd(inputValue)} className="p-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 shrink-0">
           <Plus className="h-5 w-5" />
         </button>
       </div>
       <div className="max-h-48 overflow-y-auto space-y-2">
         {items.map((item, idx) => (
-          <div key={idx} className="flex items-center justify-between p-2 px-3 bg-slate-50 rounded-lg border border-slate-100 group">
-            <span className="text-sm text-slate-600">{item}</span>
-            <button onClick={() => onRemove(idx)} className="p-1 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div key={idx} className="flex items-center justify-between gap-2 p-2 px-3 bg-slate-50 rounded-lg border border-slate-100 group">
+            <span className="text-sm text-slate-700 truncate">{item}</span>
+            <button onClick={() => onRemove(idx)} className="p-1 text-slate-400 hover:text-red-500 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0">
               <Trash2 className="h-4 w-4" />
             </button>
           </div>

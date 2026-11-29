@@ -6,7 +6,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AppMetadata } from '../types';
 import { calculateGPA, getAvailableGrades, getCourseGradePoint, getGradePoint, inferCourseCategory, CourseCategory } from '../utils/gpa';
-import { ArrowLeft, Plus, Trash2, Edit2, Check, X, Sparkles, Loader2 as LoaderIcon, Target as SimulatorIcon, Calendar as RoadmapIcon } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Edit2, Sparkles, Loader2 as LoaderIcon, Target as SimulatorIcon, Calendar as RoadmapIcon } from 'lucide-react';
 import { generateCoursesForSemester } from '../utils/ai';
 import GPASimulator from '../components/GPASimulator';
 import AssessmentManager from '../components/AssessmentManager';
@@ -20,7 +20,7 @@ export default function SemesterDetail() {
   const { semesters, courses, loading: dataLoading, addCourse, updateCourse, deleteCourse } = useData();
   const { user, profile } = useAuth();
   const [metadata, setMetadata] = useState<AppMetadata | null>(null);
-  
+
   const gradingScale = profile?.gradingScale ?? 5.0;
   const semester = semesters.find(s => s.id === id);
   const semesterCourses = courses.filter(c => c.semesterId === id);
@@ -117,7 +117,7 @@ export default function SemesterDetail() {
 
     setIsSubmitting(true);
     const gradePoint = getGradePoint(formData.grade, gradingScale);
-    
+
     const courseData: any = {
       code: formData.code.trim().toUpperCase(),
       title: formData.title.trim(),
@@ -133,7 +133,7 @@ export default function SemesterDetail() {
     } else if (editingId) {
       courseData.score = null;
     }
-    
+
     try {
       if (editingId) {
         await updateCourse(editingId, courseData);
@@ -147,8 +147,7 @@ export default function SemesterDetail() {
         });
         setIsAdding(false);
         setFeedback({ type: 'success', message: `${courseData.code} added to semester.` });
-        
-        // Fire confetti for A grades
+
         if (formData.grade === 'A' || formData.grade === 'A+') {
           fireSingleConfetti();
         }
@@ -230,57 +229,59 @@ export default function SemesterDetail() {
   const gradeOptions = scaleGrades.includes(formData.grade) ? scaleGrades : [formData.grade, ...scaleGrades];
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-8"
+      className="space-y-6 sm:space-y-8"
     >
-      <div className="flex items-start md:items-center space-x-4 mb-6">
-        <Link to="/semesters" className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-colors shadow-sm shrink-0 mt-1 md:mt-0">
+      <div className="flex items-start md:items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <Link to="/semesters" className="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-colors shadow-sm shrink-0 mt-0.5 md:mt-0">
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
             <span className="px-3 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded-full uppercase tracking-wider w-fit">
               {semester.level}
             </span>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">{semester.name}</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight truncate">{semester.name}</h1>
           </div>
-          <p className="text-slate-500 mt-2 sm:mt-1 font-medium">GPA: <span className="text-indigo-600 font-bold">{gpa.toFixed(2)}</span> • Units: {totalUnits}</p>
+          <p className="text-sm sm:text-base text-slate-500 mt-1.5 font-medium tabular-nums">
+            GPA: <span className="text-indigo-600 font-bold">{gpa.toFixed(2)}</span> • Units: {totalUnits}
+          </p>
         </div>
       </div>
 
-      <div className="flex flex-col xl:flex-row xl:justify-between items-start xl:items-center bg-white p-4 rounded-2xl shadow-sm border border-slate-200 gap-4">
-        <h2 className="text-xl font-bold text-slate-900">Courses</h2>
+      <div className="flex flex-col xl:flex-row xl:justify-between items-start xl:items-center bg-white p-4 rounded-2xl shadow-sm border border-slate-200 gap-3 sm:gap-4">
+        <h2 className="text-lg sm:text-xl font-bold text-slate-900">Courses</h2>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto">
           <button
             onClick={() => setIsSimulating(true)}
             disabled={semesterCourses.length === 0}
-            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-white text-emerald-600 font-medium rounded-xl hover:bg-emerald-50 border border-emerald-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="flex-1 sm:flex-none justify-center flex items-center px-3.5 sm:px-4 py-2 bg-white text-emerald-700 font-medium rounded-xl hover:bg-emerald-50 border border-emerald-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap text-sm"
           >
-            <SimulatorIcon className="h-4 w-4 mr-2 shrink-0" />
-            <span className="whitespace-nowrap">GPA Simulator</span>
+            <SimulatorIcon className="h-4 w-4 mr-1.5 sm:mr-2 shrink-0" />
+            <span>GPA Simulator</span>
           </button>
           <button
             onClick={handleAutoGenerate}
             disabled={isGenerating || !profile?.department}
-            className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-slate-100 border border-indigo-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="flex-1 sm:flex-none justify-center flex items-center px-3.5 sm:px-4 py-2 bg-slate-50 text-indigo-600 font-medium rounded-xl hover:bg-indigo-50 border border-indigo-200 transition-colors shadow-sm disabled:opacity-50 whitespace-nowrap text-sm"
             title={!profile?.department ? 'Please set your department in profile first' : ''}
           >
             {isGenerating ? (
-              <LoaderIcon className="h-4 w-4 mr-2 animate-spin shrink-0" />
+              <LoaderIcon className="h-4 w-4 mr-1.5 sm:mr-2 animate-spin shrink-0" />
             ) : (
-              <Sparkles className="h-4 w-4 mr-2 shrink-0" />
+              <Sparkles className="h-4 w-4 mr-1.5 sm:mr-2 shrink-0" />
             )}
-            <span className="whitespace-nowrap">AI Generate</span>
+            <span>AI Generate</span>
           </button>
           {!isAdding && (
             <button
               onClick={() => setIsAdding(true)}
-              className="flex-1 sm:flex-none justify-center flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto justify-center flex items-center px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm whitespace-nowrap text-sm"
             >
-              <Plus className="h-5 w-5 mr-2 shrink-0" />
-              <span className="whitespace-nowrap">Add Course</span>
+              <Plus className="h-4 w-4 sm:h-5 sm:w-5 mr-1.5 sm:mr-2 shrink-0" />
+              <span>Add Course</span>
             </button>
           )}
         </div>
@@ -299,7 +300,7 @@ export default function SemesterDetail() {
             <p className="text-sm font-medium text-amber-900">
               This will append standard AI-generated courses to your existing courses in this semester. Continue?
             </p>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
               <button
                 type="button"
                 onClick={() => setConfirmAutoGenerate(false)}
@@ -320,260 +321,260 @@ export default function SemesterDetail() {
       </AnimatePresence>
 
       <AnimatePresence>
-      {isAdding && (
-        <motion.div 
-          initial={{ opacity: 0, height: 0, y: -20 }}
-          animate={{ opacity: 1, height: 'auto', y: 0 }}
-          exit={{ opacity: 0, height: 0, y: -20 }}
-          className="bg-white p-6 rounded-2xl shadow-sm border border-indigo-200"
-        >
-          <h3 className="text-lg font-bold text-slate-900 mb-4">{editingId ? 'Edit Course' : 'Add New Course'}</h3>
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Course Code</label>
-              <input
-                required
-                type="text"
-                list="course-templates"
-                placeholder="e.g. MTH101"
-                value={formData.code}
-                onChange={(e) => handleCodeChange(e.target.value)}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none uppercase"
-              />
-              <datalist id="course-templates">
-                {metadata?.courseTemplates.map((t, index) => <option key={`${t.code}-${index}`} value={t.code}>{t.title}</option>)}
-              </datalist>
-            </div>
-            <div className="lg:col-span-2">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Title (Optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. Calculus I"
-                value={formData.title}
-                onChange={(e) => {
-                  const nextTitle = e.target.value;
-                  setFormData(prev => ({
-                    ...prev,
-                    title: nextTitle,
-                    category: hasManualCategory ? prev.category : inferCourseCategory({ code: prev.code, title: nextTitle })
-                  }));
-                }}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Units</label>
-              <input
-                required
-                type="number"
-                min="0"
-                max="10"
-                value={formData.units}
-                onChange={(e) => setFormData({ ...formData, units: Number(e.target.value) })}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Grade</label>
-              <select
-                value={formData.grade}
-                onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-              >
-                {gradeOptions.map(g => (
-                  <option key={g} value={g}>{g}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Score (Optional)</label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                placeholder="0-100"
-                value={formData.score}
-                onChange={(e) => setFormData({ ...formData, score: e.target.value })}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Category</label>
-              <select
-                value={formData.category}
-                onChange={(e) => {
-                  setHasManualCategory(true);
-                  setFormData({ ...formData, category: e.target.value as CourseCategory });
-                }}
-                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-              >
-                {['General', 'Core', 'Elective', 'Practical'].map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center h-full pb-2">
-              <label className="flex items-center space-x-2 cursor-pointer">
+        {isAdding && (
+          <motion.div
+            initial={{ opacity: 0, height: 0, y: -20 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -20 }}
+            className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-indigo-200"
+          >
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-4">{editingId ? 'Edit Course' : 'Add New Course'}</h3>
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+              <div>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Course Code</label>
                 <input
-                  type="checkbox"
-                  checked={formData.isCarryover}
-                  onChange={(e) => setFormData({ ...formData, isCarryover: e.target.checked })}
-                  className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                  required
+                  type="text"
+                  list="course-templates"
+                  placeholder="e.g. MTH101"
+                  value={formData.code}
+                  onChange={(e) => handleCodeChange(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none uppercase text-sm sm:text-base"
                 />
-                <span className="text-sm font-medium text-slate-700">Carryover Course</span>
-              </label>
-            </div>
-            <div className="lg:col-span-5 flex justify-end gap-3 mt-4">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => {
-                  setIsAdding(false);
-                  setEditingId(null);
-                  setHasManualCategory(false);
-                  setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'Core' });
-                }}
-                className="px-6 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-6 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center min-w-[140px] whitespace-nowrap shrink-0"
-              >
-                {isSubmitting ? (
-                  <LoaderIcon className="h-4 w-4 animate-spin" />
-                ) : (
-                  editingId ? 'Update Course' : 'Save Course'
-                )}
-              </button>
-            </div>
-          </form>
-        </motion.div>
-      )}
+                <datalist id="course-templates">
+                  {metadata?.courseTemplates.map((t, index) => <option key={`${t.code}-${index}`} value={t.code}>{t.title}</option>)}
+                </datalist>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Title (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Calculus I"
+                  value={formData.title}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    setFormData(prev => ({
+                      ...prev,
+                      title: nextTitle,
+                      category: hasManualCategory ? prev.category : inferCourseCategory({ code: prev.code, title: nextTitle })
+                    }));
+                  }}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Units</label>
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={formData.units}
+                  onChange={(e) => setFormData({ ...formData, units: Number(e.target.value) })}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Grade</label>
+                <select
+                  value={formData.grade}
+                  onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base"
+                >
+                  {gradeOptions.map(g => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Score (Optional)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  placeholder="0-100"
+                  value={formData.score}
+                  onChange={(e) => setFormData({ ...formData, score: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Category</label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => {
+                    setHasManualCategory(true);
+                    setFormData({ ...formData, category: e.target.value as CourseCategory });
+                  }}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 text-slate-900 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm sm:text-base"
+                >
+                  {['General', 'Core', 'Elective', 'Practical'].map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center h-full py-1 sm:pb-2">
+                <label className="flex items-center space-x-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.isCarryover}
+                    onChange={(e) => setFormData({ ...formData, isCarryover: e.target.checked })}
+                    className="w-4 h-4 text-indigo-600 rounded border-slate-300 bg-white focus:ring-indigo-500"
+                  />
+                  <span className="text-sm font-medium text-slate-700">Carryover Course</span>
+                </label>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-5 flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 mt-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setIsAdding(false);
+                    setEditingId(null);
+                    setHasManualCategory(false);
+                    setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'Core' });
+                  }}
+                  className="w-full sm:w-auto px-6 py-2.5 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center min-w-[140px] whitespace-nowrap"
+                >
+                  {isSubmitting ? (
+                    <LoaderIcon className="h-4 w-4 animate-spin" />
+                  ) : (
+                    editingId ? 'Update Course' : 'Save Course'
+                  )}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        )}
       </AnimatePresence>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[700px]">
+          <table className="w-full text-left border-collapse min-w-[660px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider">Course Code</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider">Title</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Category</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Units</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Grade</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Points</th>
-                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-right">Actions</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider">Course Code</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider">Title</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Category</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Units</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Grade</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Points</th>
+                <th className="px-4 sm:px-6 py-3.5 sm:py-4 text-xs sm:text-sm font-semibold text-slate-600 uppercase tracking-wider text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               <AnimatePresence>
-              {semesterCourses.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
-                    No courses added yet.
-                  </td>
-                </tr>
-              ) : (
-                semesterCourses.map((course, index) => (
-                  <motion.tr 
-                    key={course.id} 
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ delay: index * 0.05 }}
-                    className="hover:bg-slate-50 transition-colors group"
-                  >
-                    <td className="px-6 py-4">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-bold text-slate-900">{course.code}</span>
-                        {course.isCarryover && (
-                          <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase tracking-wider">
-                            Carryover
-                          </span>
-                        )}
-                      </div>
+                {semesterCourses.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-slate-500 text-sm">
+                      No courses added yet.
                     </td>
-                    <td className="px-6 py-4 text-slate-600">{course.title || '-'}</td>
-                    <td className="px-6 py-4 text-center">
-                      <span className="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded-md">
-                        {inferCourseCategory(course)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">{course.units}</td>
-                    <td className="px-6 py-4 text-center">
-                      <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm
-                        ${course.grade.startsWith('A') ? 'bg-emerald-100 text-emerald-700' :
-                          course.grade.startsWith('B') ? 'bg-blue-100 text-blue-700' :
-                          course.grade.startsWith('C') ? 'bg-yellow-100 text-yellow-700' :
-                          course.grade.startsWith('D') ? 'bg-orange-100 text-orange-700' :
-                          'bg-red-100 text-red-700'
-                        }
-                      `}>
-                        {course.grade}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">
-                      {(getCourseGradePoint(course, gradingScale) * (Number(course.units) || 0)).toFixed(1)}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className={`flex items-center justify-end space-x-2 transition-all ${deletingId === course.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-                        <button
-                          onClick={() => setManagingCourseId(course.id)}
-                          disabled={deletingId === course.id}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
-                          title="Roadmap/Assessments"
-                        >
-                          <RoadmapIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleEdit(course)}
-                          disabled={deletingId === course.id}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
-                          title="Edit course"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCourse(course.id, course.code)}
-                          disabled={deletingId === course.id}
-                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
-                          title="Delete course"
-                        >
-                          {deletingId === course.id ? (
-                            <LoaderIcon className="h-4 w-4 animate-spin text-red-500" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
+                  </tr>
+                ) : (
+                  semesterCourses.map((course, index) => (
+                    <motion.tr
+                      key={course.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ delay: Math.min(index * 0.04, 0.3) }}
+                      className="hover:bg-slate-50 transition-colors group"
+                    >
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4">
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-slate-900">{course.code}</span>
+                          {course.isCarryover && (
+                            <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase tracking-wider">
+                              Carryover
+                            </span>
                           )}
-                        </button>
-                      </div>
-                    </td>
-                  </motion.tr>
-                ))
-              )}
+                        </div>
+                      </td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 text-sm">{course.title || '-'}</td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
+                        <span className="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded-md">
+                          {inferCourseCategory(course)}
+                        </span>
+                      </td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center font-medium text-slate-900 tabular-nums">{course.units}</td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm
+                          ${course.grade.startsWith('A') ? 'bg-emerald-100 text-emerald-700' :
+                            course.grade.startsWith('B') ? 'bg-blue-100 text-blue-700' :
+                            course.grade.startsWith('C') ? 'bg-yellow-100 text-yellow-700' :
+                            course.grade.startsWith('D') ? 'bg-orange-100 text-orange-700' :
+                            'bg-red-100 text-red-700'
+                          }
+                        `}>
+                          {course.grade}
+                        </span>
+                      </td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center font-medium text-slate-900 tabular-nums">
+                        {(getCourseGradePoint(course, gradingScale) * (Number(course.units) || 0)).toFixed(1)}
+                      </td>
+                      <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">
+                        <div className={`flex items-center justify-end space-x-1 sm:space-x-2 transition-all ${deletingId === course.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100'}`}>
+                          <button
+                            onClick={() => setManagingCourseId(course.id)}
+                            disabled={deletingId === course.id}
+                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            title="Roadmap/Assessments"
+                          >
+                            <RoadmapIcon className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleEdit(course)}
+                            disabled={deletingId === course.id}
+                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            title="Edit course"
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCourse(course.id, course.code)}
+                            disabled={deletingId === course.id}
+                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            title="Delete course"
+                          >
+                            {deletingId === course.id ? (
+                              <LoaderIcon className="h-4 w-4 animate-spin text-red-500" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </motion.tr>
+                  ))
+                )}
               </AnimatePresence>
             </tbody>
           </table>
         </div>
       </div>
       <AnimatePresence>
-      {isSimulating && (
-        <GPASimulator 
-          currentCourses={semesterCourses} 
-          profile={profile} 
-          onClose={() => setIsSimulating(false)} 
-        />
-      )}
+        {isSimulating && (
+          <GPASimulator
+            currentCourses={semesterCourses}
+            profile={profile}
+            onClose={() => setIsSimulating(false)}
+          />
+        )}
       </AnimatePresence>
       <AnimatePresence>
-      {managingCourseId && (
-        <AssessmentManager
-          course={semesterCourses.find(c => c.id === managingCourseId)!}
-          onClose={() => setManagingCourseId(null)}
-        />
-      )}
+        {managingCourseId && (
+          <AssessmentManager
+            course={semesterCourses.find(c => c.id === managingCourseId)!}
+            onClose={() => setManagingCourseId(null)}
+          />
+        )}
       </AnimatePresence>
     </motion.div>
   );

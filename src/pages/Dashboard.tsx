@@ -25,6 +25,19 @@ export default function Dashboard() {
     return <DashboardSkeleton />;
   }
 
+  const chartGridColor = '#e2e8f0';
+  const chartTickColor = '#475569';
+  const chartStrokeColor = '#4f46e5';
+  const chartDotBorder = '#ffffff';
+  const chartTooltipStyle = {
+    borderRadius: '12px',
+    border: '1px solid #e2e8f0',
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+    boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.08)',
+    padding: '10px 12px',
+  };
+
   const gradingScale = profile?.gradingScale ?? 5.0;
   const targetCGPA = profile?.targetCGPA ?? 4.5;
   const validSemesterIds = new Set(semesters.map(s => s.id));
@@ -121,54 +134,76 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6 sm:space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Welcome back, {profile?.displayName?.split(' ')[0]}!</h1>
-          <p className="text-slate-600 mt-1">Here's your academic overview.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Welcome back, {profile?.displayName?.split(' ')[0]}!
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 mt-1">Here's your academic overview.</p>
         </div>
       </div>
 
       <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
       >
-        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} whileHover={{ y: -5 }} id="tour-cgpa" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-indigo-600 transition-colors">Current CGPA</h3>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.05 }}
+          whileHover={{ y: -4 }}
+          id="tour-cgpa"
+          className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-500 uppercase tracking-wider group-hover:text-indigo-600 transition-colors">
+              Current CGPA
+            </h3>
             <div className="p-2 bg-indigo-50 rounded-lg group-hover:bg-indigo-100 transition-colors">
-              <GraduationCap className="h-5 w-5 text-indigo-600 group-hover:scale-110 transition-transform" />
+              <GraduationCap className="h-5 w-5 text-indigo-600" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors tabular-nums">{cgpa.toFixed(2)}</div>
-          <p className="text-sm text-slate-500 mt-2 tabular-nums">Out of {gradingScale.toFixed(1)}</p>
+          <div className="text-3xl sm:text-4xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors tabular-nums">
+            {cgpa.toFixed(2)}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-2 tabular-nums">Out of {gradingScale.toFixed(1)}</p>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} whileHover={{ y: -5 }} id="tour-target" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">Target CGPA</h3>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.1 }}
+          whileHover={{ y: -4 }}
+          id="tour-target"
+          className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="text-xs sm:text-sm font-semibold text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors truncate">
+                Target CGPA
+              </h3>
               <SavedBadge show={targetSaved} />
             </div>
-            <div className="p-2 bg-emerald-50 rounded-lg group-hover:bg-emerald-100 transition-colors">
-              <Target className="h-5 w-5 text-emerald-600 group-hover:scale-110 transition-transform" />
+            <div className="p-2 bg-emerald-50 rounded-lg group-hover:bg-emerald-100 transition-colors shrink-0">
+              <Target className="h-5 w-5 text-emerald-600" />
             </div>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
             {isEditingTarget ? (
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center gap-2">
                 <input
                   type="number"
-                  step="0.1"
+                  step="0.01"
                   min="0"
-                  max={profile?.gradingScale || 5}
+                  max={gradingScale}
                   value={targetInput}
                   onChange={(e) => setTargetInput(e.target.value)}
                   disabled={isSavingTarget}
-                  className="w-24 text-3xl font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 tabular-nums"
+                  className="w-24 text-2xl sm:text-3xl font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 tabular-nums outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <button
                   onClick={handleSaveTarget}
@@ -181,7 +216,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <div className="text-4xl font-bold text-slate-900 tabular-nums">{targetCGPA.toFixed(2)}</div>
+                <div className="text-3xl sm:text-4xl font-bold text-slate-900 tabular-nums">{targetCGPA.toFixed(2)}</div>
                 <button
                   onClick={() => {
                     setTargetInput(targetCGPA.toString());
@@ -195,57 +230,79 @@ export default function Dashboard() {
               </>
             )}
           </div>
-          <p className="text-sm text-slate-500 mt-2 tabular-nums">
+          <p className="text-xs sm:text-sm text-slate-500 mt-2 tabular-nums">
             {targetDelta <= 0 ? 'You are hitting your target!' : `Need ${targetDelta.toFixed(2)} more to reach target`}
           </p>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 }} whileHover={{ y: -5 }} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-amber-600 transition-colors">Total Units</h3>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.15 }}
+          whileHover={{ y: -4 }}
+          className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-500 uppercase tracking-wider group-hover:text-amber-600 transition-colors">
+              Total Units
+            </h3>
             <div className="p-2 bg-amber-50 rounded-lg group-hover:bg-amber-100 transition-colors">
-              <BookOpen className="h-5 w-5 text-amber-600 group-hover:scale-110 transition-transform" />
+              <BookOpen className="h-5 w-5 text-amber-600" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-amber-700 transition-colors tabular-nums">{totalUnits}</div>
-          <p className="text-sm text-slate-500 mt-2">Completed units</p>
+          <div className="text-3xl sm:text-4xl font-bold text-slate-900 group-hover:text-amber-700 transition-colors tabular-nums">
+            {totalUnits}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-2">Completed units</p>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.4 }} whileHover={{ y: -5 }} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider group-hover:text-blue-600 transition-colors">Semesters</h3>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.2 }}
+          whileHover={{ y: -4 }}
+          className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-500 uppercase tracking-wider group-hover:text-blue-600 transition-colors">
+              Semesters
+            </h3>
             <div className="p-2 bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors">
-              <TrendingUp className="h-5 w-5 text-blue-600 group-hover:scale-110 transition-transform" />
+              <TrendingUp className="h-5 w-5 text-blue-600" />
             </div>
           </div>
-          <div className="text-4xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors tabular-nums">{semesters.length}</div>
-          <p className="text-sm text-slate-500 mt-2">Recorded semesters</p>
+          <div className="text-3xl sm:text-4xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors tabular-nums">
+            {semesters.length}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-2">Recorded semesters</p>
         </motion.div>
       </motion.div>
 
       {semesters.length > 0 && (
-        <div className="space-y-8">
+        <div className="space-y-6 sm:space-y-8">
           {/* AI Insights Bar */}
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-gradient-to-r from-indigo-600 to-violet-700 rounded-3xl p-1 shadow-lg overflow-hidden"
+            className="bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-2xl sm:rounded-3xl p-[2px] shadow-md overflow-hidden"
           >
-            <div className="bg-white/95 backdrop-blur-sm rounded-[1.4rem] p-6">
+            <div className="bg-white rounded-[0.9rem] sm:rounded-[1.4rem] p-4 sm:p-6">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center space-x-4">
-                  <div className="p-3 bg-indigo-600 rounded-2xl shadow-indigo-100 shadow-lg">
-                    <BrainCircuit className="h-6 w-6 text-white" />
+                <div className="flex items-start sm:items-center gap-3 sm:gap-4">
+                  <div className="p-2.5 sm:p-3 bg-indigo-600 rounded-xl sm:rounded-2xl shadow-md shadow-indigo-100 shrink-0">
+                    <BrainCircuit className="h-5 w-5 sm:h-6 sm:w-6 text-white" />
                   </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-900 tracking-tight">AI Academic Coach</h3>
-                    <p className="text-slate-500 text-sm font-medium">Personalized strategy based on your actual performance data.</p>
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">AI Academic Coach</h3>
+                    <p className="text-slate-600 text-xs sm:text-sm font-medium mt-0.5">
+                      Personalized strategy based on your actual performance data.
+                    </p>
                   </div>
                 </div>
                 {!aiInsight && !isGeneratingInsight && (
-                  <button 
+                  <button
                     onClick={generateAIInsight}
-                    className="flex items-center px-6 py-3 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-all active:scale-95 shadow-md"
+                    className="w-full md:w-auto justify-center flex items-center px-5 py-2.5 sm:px-6 sm:py-3 bg-indigo-600 text-white text-sm sm:text-base font-bold rounded-xl sm:rounded-2xl hover:bg-indigo-700 transition-all active:scale-95 shadow-sm shrink-0"
                   >
                     <Sparkles className="h-4 w-4 mr-2" />
                     Analyze Data
@@ -256,35 +313,37 @@ export default function Dashboard() {
 
               <AnimatePresence>
                 {isGeneratingInsight && (
-                  <motion.div 
+                  <motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    className="mt-6 flex flex-col items-center justify-center py-8 space-y-4"
+                    className="mt-6 flex flex-col items-center justify-center py-6 sm:py-8 space-y-4"
                   >
                     <div className="flex space-x-2">
                       <div className="h-3 w-3 bg-indigo-600 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
                       <div className="h-3 w-3 bg-indigo-600 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
                       <div className="h-3 w-3 bg-indigo-600 rounded-full animate-bounce"></div>
                     </div>
-                    <p className="text-indigo-600 font-bold uppercase tracking-widest text-xs animate-pulse">Consulting the Knowledge Engine...</p>
+                    <p className="text-indigo-600 font-bold uppercase tracking-widest text-xs animate-pulse">
+                      Consulting the Knowledge Engine...
+                    </p>
                   </motion.div>
                 )}
 
                 {aiInsight && !isGeneratingInsight && (
-                  <motion.div 
+                  <motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: 'auto', opacity: 1 }}
-                    className="mt-6 p-6 bg-slate-50 rounded-2xl border border-indigo-100/50 relative overflow-hidden"
+                    className="mt-5 p-4 sm:p-6 bg-slate-50 rounded-2xl border border-indigo-100 relative overflow-hidden"
                   >
-                    <Lightbulb className="absolute -top-4 -right-4 h-24 w-24 text-indigo-500/5" />
+                    <Lightbulb className="hidden sm:block absolute -top-4 -right-4 h-24 w-24 text-indigo-500/5" />
                     <div className="prose prose-sm prose-indigo max-w-none relative z-10 font-medium text-slate-700 leading-relaxed">
                       <ReactMarkdown>{aiInsight}</ReactMarkdown>
                     </div>
                     <div className="mt-4 flex justify-end">
-                      <button 
+                      <button
                         onClick={() => setAiInsight(null)}
-                        className="text-[10px] font-bold text-indigo-600 uppercase tracking-widest hover:underline"
+                        className="text-xs font-bold text-indigo-600 uppercase tracking-wider hover:underline"
                       >
                         Dismiss Analysis
                       </button>
@@ -295,65 +354,74 @@ export default function Dashboard() {
             </div>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div id="tour-trend" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <h3 className="text-lg font-bold text-slate-900 mb-6 font-mono">GPA Trend</h3>
-            <div className="h-72 w-full relative group">
-              {chartData.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                  Add graded courses to view your semester GPA trend.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dy={10} />
-                    <YAxis domain={[0, gradingScale]} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dx={-10} />
-                    <Tooltip 
-                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px' }}
-                      cursor={{ stroke: '#e2e8f0', strokeWidth: 2 }}
-                      formatter={(value: number) => [value.toFixed(2), 'GPA']}
-                    />
-                    <Line 
-                      type="monotone" 
-                      dataKey="gpa" 
-                      stroke="#4f46e5" 
-                      strokeWidth={4}
-                      dot={{ r: 6, fill: '#4f46e5', strokeWidth: 2, stroke: '#fff' }}
-                      activeDot={{ r: 10, fill: '#4f46e5', stroke: '#fff', strokeWidth: 3 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8"
+          >
+            <div id="tour-trend" className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-4 sm:mb-6 font-mono">GPA Trend</h3>
+              <div className="h-64 sm:h-72 w-full relative">
+                {chartData.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-sm text-slate-400 text-center px-4">
+                    Add graded courses to view your semester GPA trend.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <LineChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: chartTickColor, fontSize: 11 }} dy={8} />
+                      <YAxis domain={[0, gradingScale]} axisLine={false} tickLine={false} tick={{ fill: chartTickColor, fontSize: 11 }} />
+                      <Tooltip
+                        contentStyle={chartTooltipStyle}
+                        itemStyle={{ color: '#0f172a' }}
+                        labelStyle={{ color: chartTickColor, fontWeight: 600 }}
+                        cursor={{ stroke: chartGridColor, strokeWidth: 2 }}
+                        formatter={(value: number) => [value.toFixed(2), 'GPA']}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="gpa"
+                        stroke={chartStrokeColor}
+                        strokeWidth={3.5}
+                        dot={{ r: 5, fill: chartStrokeColor, strokeWidth: 2, stroke: chartDotBorder }}
+                        activeDot={{ r: 8, fill: chartStrokeColor, stroke: chartDotBorder, strokeWidth: 3 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
             </div>
-          </div>
 
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <h3 className="text-lg font-bold text-slate-900 mb-6 font-mono">Performance Radar</h3>
-            <div className="h-72 w-full flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={categoryData}>
-                  <PolarGrid stroke="#e2e8f0" />
-                  <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 12 }} />
-                  <PolarRadiusAxis angle={90} domain={[0, gradingScale]} tick={false} axisLine={false} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                    formatter={(value: number) => [value.toFixed(2), 'Avg GPA']}
-                  />
-                  <Radar
-                    name="GPA"
-                    dataKey="A"
-                    stroke="#4f46e5"
-                    fill="#4f46e5"
-                    fillOpacity={0.6}
-                  />
-                </RadarChart>
-              </ResponsiveContainer>
+            <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mb-4 sm:mb-6 font-mono">Performance Radar</h3>
+              <div className="h-64 sm:h-72 w-full flex items-center justify-center">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <RadarChart cx="50%" cy="50%" outerRadius="72%" data={categoryData}>
+                    <PolarGrid stroke={chartGridColor} />
+                    <PolarAngleAxis dataKey="subject" tick={{ fill: chartTickColor, fontSize: 11 }} />
+                    <PolarRadiusAxis angle={90} domain={[0, gradingScale]} tick={false} axisLine={false} />
+                    <Tooltip
+                      contentStyle={chartTooltipStyle}
+                      itemStyle={{ color: '#0f172a' }}
+                      labelStyle={{ color: chartTickColor, fontWeight: 600 }}
+                      formatter={(value: number) => [value.toFixed(2), 'Avg GPA']}
+                    />
+                    <Radar
+                      name="GPA"
+                      dataKey="A"
+                      stroke={chartStrokeColor}
+                      fill={chartStrokeColor}
+                      fillOpacity={0.45}
+                    />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
-          </div>
-        </motion.div>
-      </div>
-    )}
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

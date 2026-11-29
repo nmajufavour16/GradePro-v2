@@ -1,12 +1,26 @@
 import React from 'react';
 
-export function GradeProLogo({ className = "h-8" }: { className?: string }) {
+interface GradeProLogoProps {
+  className?: string;
+  compact?: boolean;
+}
+
+export function GradeProLogo({ className = 'h-8', compact = false }: GradeProLogoProps) {
+  if (compact) {
+    return (
+      <img
+        src="/favicon.svg"
+        alt="GradePro"
+        className={`w-auto object-contain select-none shrink-0 ${className}`}
+      />
+    );
+  }
+
   return (
-    <img 
-      src="/logo.svg" 
-      alt="GradePro Logo" 
-      className={`object-contain ${className}`}
-      referrerPolicy="no-referrer"
+    <img
+      src="/logo.svg"
+      alt="GradePro"
+      className={`w-auto object-contain select-none shrink-0 ${className}`}
     />
   );
 }

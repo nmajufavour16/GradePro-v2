@@ -1,7 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { BookOpen, LayoutDashboard, LogOut, Menu, X, FileText, Sparkles, ShieldCheck, ChevronLeft, ChevronRight, Settings as SettingsIcon, Library, Bell } from 'lucide-react';
+import {
+  BookOpen,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  X,
+  FileText,
+  Sparkles,
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+  Settings as SettingsIcon,
+  Library,
+  Bell,
+} from 'lucide-react';
 import FloatingAIChat from './FloatingAIChat';
 import UserTour from './UserTour';
 import { GradeProLogo } from './GradeProLogo';
@@ -32,6 +46,11 @@ export default function Layout() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   useEffect(() => {
+    setIsMobileMenuOpen(false);
+    setShowNotificationDropdown(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (!user) return;
 
     const q = query(
@@ -45,21 +64,20 @@ export default function Layout() {
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .slice(0, 20);
       const unread = notifs.filter(n => !n.read);
-      
+
       setNotifications(notifs);
       setUnreadNotifications(unread.length);
 
-      // Trigger push notification for new ones
       if (unread.length > previousNotificationsRef.current && 'Notification' in window && window.Notification.permission === 'granted') {
         const latest = unread[0];
         if (latest) {
-          new window.Notification("GradePro Notification", {
+          new window.Notification('GradePro Notification', {
             body: latest.message,
-            icon: '/apple-touch-icon.png'
+            icon: '/apple-touch-icon.png',
           });
         }
       }
-      
+
       previousNotificationsRef.current = unread.length;
     }, (error) => {
       console.error('Error fetching notifications:', error);
@@ -76,7 +94,6 @@ export default function Layout() {
   const markNotificationsRead = async () => {
     const unread = notifications.filter(n => !n.read);
     for (const n of unread) {
-      // In a real app we'd batch this or do it via a cloud function, but for now loop update is fine
       try {
         await updateDoc(doc(db, 'notifications', n.id), { read: true });
       } catch (err) {}
@@ -84,47 +101,81 @@ export default function Layout() {
   };
 
   return (
-    <div className="h-[100dvh] bg-slate-50 flex flex-col md:flex-row w-full overflow-hidden print:bg-white print:block">
+    <div className="h-[100dvh] bg-slate-50 flex flex-col md:flex-row w-full overflow-hidden print:h-auto print:overflow-visible print:bg-white print:block">
       {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between p-4 bg-white border-b border-slate-200 print:hidden">
-        <GradeProLogo className="h-8" />
-        <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-2 text-slate-600">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 shrink-0 print:hidden">
+        <Link to="/dashboard" className="flex items-center">
+          <GradeProLogo className="h-8" />
+        </Link>
+        <button
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          className="p-2 -mr-1 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+          aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={isMobileMenuOpen}
+        >
           {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>
 
+      {/* Mobile Drawer Backdrop */}
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px] md:hidden print:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <div className={`
+      <aside
+        className={`
         fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transform transition-all duration-300 ease-in-out
         md:relative md:translate-x-0 print:hidden
-        ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-        ${isCollapsed ? 'md:w-20' : 'md:w-64 w-64'}
-      `}>
+        ${isMobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}
+        ${isCollapsed ? 'md:w-20' : 'md:w-64 w-72 max-w-[82vw]'}
+      `}
+      >
         <div className="h-full flex flex-col relative">
           {/* Collapse Toggle Button (Desktop) */}
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             className="hidden md:flex absolute -right-3 top-10 bg-white border border-slate-200 rounded-full p-1 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 shadow-sm z-10"
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
 
+          {/* Mobile Drawer Header */}
+          <div className="md:hidden flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
+            <GradeProLogo className="h-8" />
+            <button
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+              aria-label="Close navigation menu"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
           <div className={`p-6 hidden md:flex items-center ${isCollapsed ? 'justify-center p-4' : ''}`}>
             {isCollapsed ? (
-              <div className="bg-indigo-600 rounded-xl p-2 flex items-center justify-center shadow-sm">
-                <BookOpen className="h-6 w-6 text-white" />
-              </div>
+              <GradeProLogo className="h-9" compact />
             ) : (
-              <GradeProLogo className="h-8 shrink-0" />
+              <GradeProLogo className="h-9" />
             )}
           </div>
 
-          <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
+          <nav className="flex-1 px-3 py-4 md:py-6 space-y-1.5 overflow-y-auto">
             {navigation.map((item) => {
               const isActive = location.pathname.startsWith(item.href);
-              const tourId = item.name === 'Semesters' ? 'tour-semesters' : 
-                            item.name === 'Dashboard' ? 'tour-dashboard-nav' : 
-                            item.name === 'GradePro AI' ? 'tour-ai-nav' : undefined;
+              const tourId =
+                item.name === 'Semesters'
+                  ? 'tour-semesters'
+                  : item.name === 'Dashboard'
+                  ? 'tour-dashboard-nav'
+                  : item.name === 'GradePro AI'
+                  ? 'tour-ai-nav'
+                  : undefined;
               return (
                 <Link
                   key={item.name}
@@ -137,19 +188,25 @@ export default function Layout() {
                     ${isCollapsed ? 'justify-center relative' : ''}
                   `}
                 >
-                  {/* Subtle hover background */}
                   <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                  
-                  {/* Active state background (5% opacity) and vertical accent line */}
+
                   {isActive && (
                     <>
-                      <div className="absolute inset-0 bg-indigo-600 opacity-5" />
+                      <div className="absolute inset-0 bg-indigo-600/10" />
                       <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-600 rounded-r-full" />
                     </>
                   )}
 
-                  <item.icon className={`h-5 w-5 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 ${isCollapsed ? '' : 'mr-3'} ${isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`} />
-                  {!isCollapsed && <span className={`z-10 truncate ${isActive ? 'text-indigo-700 font-semibold' : ''}`}>{item.name}</span>}
+                  <item.icon
+                    className={`h-5 w-5 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 ${
+                      isCollapsed ? '' : 'mr-3'
+                    } ${isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`}
+                  />
+                  {!isCollapsed && (
+                    <span className={`z-10 truncate ${isActive ? 'text-indigo-700 font-semibold' : ''}`}>
+                      {item.name}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -181,20 +238,35 @@ export default function Layout() {
 
             {/* Notification Dropdown */}
             {showNotificationDropdown && (
-              <div className={`absolute bottom-full left-0 mb-2 w-72 bg-white border border-slate-200 shadow-xl rounded-2xl z-50 overflow-hidden ${isCollapsed ? 'md:left-full md:ml-2 md:bottom-auto md:top-0' : ''}`}>
+              <div
+                className={`absolute bottom-full left-2 right-2 md:right-auto md:left-0 mb-2 md:w-72 bg-white border border-slate-200 shadow-xl rounded-2xl z-50 overflow-hidden ${
+                  isCollapsed ? 'md:left-full md:ml-2 md:bottom-auto md:top-0' : ''
+                }`}
+              >
                 <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
                   <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Notifications</span>
-                  {unreadNotifications > 0 && <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full">{unreadNotifications} New</span>}
+                  {unreadNotifications > 0 && (
+                    <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full">
+                      {unreadNotifications} New
+                    </span>
+                  )}
                 </div>
                 <div className="max-h-64 overflow-y-auto w-full">
                   {notifications.length === 0 ? (
                     <div className="p-4 text-center text-xs text-slate-400 italic">No recent notifications</div>
                   ) : (
-                    notifications.map(n => (
-                      <div key={n.id} className={`p-4 border-b border-slate-50 relative ${!n.read ? 'bg-indigo-50/50' : 'hover:bg-slate-50'}`}>
+                    notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`p-4 border-b border-slate-50 relative ${
+                          !n.read ? 'bg-indigo-50/50' : 'hover:bg-slate-50'
+                        }`}
+                      >
                         {!n.read && <div className="absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-indigo-500"></div>}
-                        <p className={`text-xs ${!n.read ? 'text-slate-800 font-medium pl-3' : 'text-slate-600'} leading-relaxed`}>{n.message}</p>
-                        <span className={`text-[9px] uppercase tracking-wider mt-1 block ${!n.read ? 'text-indigo-400 pl-3' : 'text-slate-400'}`}>
+                        <p className={`text-xs ${!n.read ? 'text-slate-900 font-medium pl-3' : 'text-slate-600'} leading-relaxed`}>
+                          {n.message}
+                        </p>
+                        <span className={`text-[9px] uppercase tracking-wider mt-1 block ${!n.read ? 'text-indigo-500 pl-3' : 'text-slate-400'}`}>
                           {new Date(n.createdAt).toLocaleDateString()}
                         </span>
                       </div>
@@ -203,29 +275,18 @@ export default function Layout() {
                 </div>
               </div>
             )}
-            <div className={`flex items-center px-3 py-3 mb-2 ${isCollapsed ? 'justify-center' : ''}`}>
-              <img 
-                src={profile?.photoURL || `https://ui-avatars.com/api/?name=${profile?.displayName || 'User'}&background=random`} 
-                alt="Profile" 
-                className="h-8 w-8 rounded-full shrink-0 border border-slate-200"
-                referrerPolicy="no-referrer"
-              />
-              {!isCollapsed && (
-                <div className="ml-3 overflow-hidden">
-                  <p className="text-sm font-medium text-slate-900 truncate">{profile?.displayName || 'Student'}</p>
-                  <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate">{profile?.email?.split('@')[0] || 'User'}</p>
-                </div>
-              )}
-            </div>
+
             <Link
               to="/settings"
               id="tour-settings-nav"
+              onClick={() => setIsMobileMenuOpen(false)}
               className={`flex w-full items-center px-3 py-2.5 mb-1 text-sm font-medium text-slate-600 rounded-lg group hover:text-slate-900 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'justify-center' : ''}`}
             >
               <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               <SettingsIcon className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-45 group-hover:text-slate-600 ${isCollapsed ? '' : 'mr-3'}`} />
               {!isCollapsed && <span className="z-10">Settings</span>}
             </Link>
+
             <button
               onClick={handleLogout}
               title={isCollapsed ? 'Sign out' : ''}
@@ -237,11 +298,15 @@ export default function Layout() {
             </button>
           </div>
         </div>
-      </div>
+      </aside>
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 overflow-y-auto print:overflow-visible relative">
-        <div className={`mx-auto print:p-0 print:max-w-none ${location.pathname === '/ai-chat' ? 'h-full p-0 max-w-none' : 'min-h-full p-4 md:p-8 max-w-7xl'}`}>
+        <div
+          className={`mx-auto print:p-0 print:max-w-none ${
+            location.pathname === '/ai-chat' ? 'h-full p-0 max-w-none' : 'min-h-full p-3 sm:p-6 md:p-8 max-w-7xl'
+          }`}
+        >
           <Outlet />
         </div>
       </main>

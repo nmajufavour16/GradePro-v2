@@ -31,11 +31,11 @@ export function InlineFeedback({ feedback, onDismiss, className = '' }: InlineFe
               : 'bg-indigo-50 text-indigo-800 border-indigo-200'
           } ${className}`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {feedback.type === 'success' && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
-            {feedback.type === 'error' && <AlertCircle className="h-4 w-4 text-red-600 shrink-0" />}
-            {feedback.type === 'info' && <Info className="h-4 w-4 text-indigo-600 shrink-0" />}
-            <span className="truncate">{feedback.message}</span>
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            {feedback.type === 'success' && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />}
+            {feedback.type === 'error' && <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5 sm:mt-0" />}
+            {feedback.type === 'info' && <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5 sm:mt-0" />}
+            <span className="break-words leading-snug">{feedback.message}</span>
           </div>
           {onDismiss && (
             <button

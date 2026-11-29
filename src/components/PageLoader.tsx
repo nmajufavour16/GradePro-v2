@@ -114,7 +114,7 @@ export default function PageLoader({
               />
             )}
 
-            {/* Flipping Page 3 (settles into clean open spread) */}
+            {/* Flipping Page 3 */}
             {!prefersReducedMotion && (
               <motion.path
                 d="M48 33 C57 28, 68 27, 75 29 L75 64 C68 62, 57 63, 48 67 Z"
@@ -137,7 +137,7 @@ export default function PageLoader({
               />
             )}
 
-            {/* Static / Resolved Left & Right Page Lines (subtle) */}
+            {/* Subtle Page Lines */}
             <path
               d="M25 39 L42 40 M25 46 L42 47 M25 53 L38 54"
               stroke="#c7d2fe"
@@ -162,7 +162,7 @@ export default function PageLoader({
               strokeLinecap="round"
             />
 
-            {/* Signature GradePro Upward Academic Trend / Check Mark Badge */}
+            {/* Check Mark Badge */}
             <motion.g
               initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.7, y: 6 }}
               animate={
@@ -200,7 +200,7 @@ export default function PageLoader({
         </div>
 
         <div className="text-center space-y-1">
-          <div className="flex items-center justify-center gap-1.5">
+          <div className="flex items-center justify-center gap-1.5 font-display">
             <span className="text-lg font-bold tracking-tight text-slate-900">Grade</span>
             <span className="text-lg font-bold tracking-tight text-indigo-600">Pro</span>
           </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/src/contexts/AuthContext';
-import { doc, getDoc, collection, addDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/src/firebase';
 import { AppMetadata } from '@/src/types';
 import { BookOpen, Loader2, Sparkles } from 'lucide-react';
@@ -61,16 +61,16 @@ export default function Onboarding() {
   };
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8"
+      className="min-h-screen bg-slate-50 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8"
     >
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <BookOpen className="h-12 w-12 text-indigo-600" />
         </div>
-        <h2 className="mt-6 text-center text-3xl font-bold text-slate-900">
+        <h2 className="mt-5 text-center text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
           Complete your profile
         </h2>
         <p className="mt-2 text-center text-sm text-slate-600">
@@ -78,10 +78,10 @@ export default function Onboarding() {
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
+      <div className="mt-6 sm:mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-white py-6 sm:py-8 px-4 sm:px-10 shadow-sm border border-slate-200 rounded-2xl">
           <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} className="mb-4" />
-          <form className="space-y-6" onSubmit={handleSubmit}>
+          <form className="space-y-5 sm:space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="institution" className="block text-sm font-medium text-slate-700">
                 Institution
@@ -94,7 +94,7 @@ export default function Onboarding() {
                   required
                   value={formData.institution}
                   onChange={(e) => setFormData({ ...formData, institution: e.target.value })}
-                  className="appearance-none block w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm placeholder-slate-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="appearance-none block w-full px-3.5 py-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl shadow-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
                   placeholder="e.g. University of Lagos"
                 />
                 <datalist id="institutions">
@@ -115,7 +115,7 @@ export default function Onboarding() {
                   required
                   value={formData.faculty}
                   onChange={(e) => setFormData({ ...formData, faculty: e.target.value })}
-                  className="appearance-none block w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm placeholder-slate-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="appearance-none block w-full px-3.5 py-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl shadow-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
                   placeholder="e.g. Engineering"
                 />
                 <datalist id="faculties">
@@ -136,7 +136,7 @@ export default function Onboarding() {
                   required
                   value={formData.department}
                   onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  className="appearance-none block w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm placeholder-slate-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="appearance-none block w-full px-3.5 py-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl shadow-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
                   placeholder="e.g. Computer Science"
                 />
                 <datalist id="departments">
@@ -155,7 +155,7 @@ export default function Onboarding() {
                   required
                   value={formData.level}
                   onChange={(e) => setFormData({ ...formData, level: e.target.value })}
-                  className="appearance-none block w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                  className="appearance-none block w-full px-3.5 py-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"
                 >
                   <option value="" disabled>Select your level</option>
                   {LEVELS.map(level => (
@@ -166,16 +166,19 @@ export default function Onboarding() {
             </div>
 
             <div>
-              <div className="flex items-center mt-4">
+              <div className="flex items-start gap-2.5 mt-2">
                 <input
                   id="autoGenerate"
                   type="checkbox"
                   checked={autoGenerate}
                   onChange={(e) => setAutoGenerate(e.target.checked)}
-                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded"
+                  className="h-4 w-4 mt-0.5 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded shrink-0"
                 />
-                <label htmlFor="autoGenerate" className="ml-2 block text-sm text-slate-700 flex items-center">
-                  Auto-generate standard courses for my department using <Sparkles className="h-4 w-4 ml-1 text-indigo-500" /> GradePro AI
+                <label htmlFor="autoGenerate" className="block text-sm text-slate-700 leading-snug">
+                  Auto-generate standard courses for my department using{' '}
+                  <span className="inline-flex items-center font-medium text-indigo-600">
+                    <Sparkles className="h-3.5 w-3.5 mr-1" /> GradePro AI
+                  </span>
                 </label>
               </div>
             </div>
@@ -184,7 +187,7 @@ export default function Onboarding() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+                className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-xl shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Continue to Dashboard'}
               </button>

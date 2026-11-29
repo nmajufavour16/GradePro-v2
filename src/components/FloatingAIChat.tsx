@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { collection, query, where, orderBy, onSnapshot, addDoc, serverTimestamp, doc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, doc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
@@ -26,7 +26,7 @@ export default function FloatingAIChat() {
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -36,7 +36,6 @@ export default function FloatingAIChat() {
 
   const isVisible = ['/dashboard', '/semesters'].some(path => location.pathname.startsWith(path));
 
-  // Load chat sessions
   useEffect(() => {
     if (!user || !isOpen || !isVisible) return;
     
@@ -51,7 +50,6 @@ export default function FloatingAIChat() {
         ...doc.data()
       })) as ChatSession[];
       
-      // Sort in memory
       loadedSessions.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
       
       setSessions(loadedSessions);
@@ -65,7 +63,6 @@ export default function FloatingAIChat() {
     return () => unsubscribe();
   }, [user, isOpen, isVisible]);
 
-  // Load messages for active session
   useEffect(() => {
     if (!activeSessionId || !isOpen || !isVisible || !user) {
       setMessages([]);
@@ -84,7 +81,6 @@ export default function FloatingAIChat() {
         ...doc.data()
       })) as ChatMessage[];
       
-      // Sort in memory
       loadedMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       
       setMessages(loadedMessages);
@@ -145,7 +141,6 @@ export default function FloatingAIChat() {
     setIsLoading(true);
 
     try {
-      // Create session if none exists
       if (!currentSessionId) {
         const docRef = await addDoc(collection(db, 'chatSessions'), {
           userId: user.uid,
@@ -157,7 +152,6 @@ export default function FloatingAIChat() {
         setActiveSessionId(currentSessionId);
       }
 
-      // Save user message to DB
       await addDoc(collection(db, 'chatMessages'), {
         chatId: currentSessionId,
         userId: user.uid,
@@ -166,7 +160,6 @@ export default function FloatingAIChat() {
         createdAt: new Date().toISOString()
       });
 
-      // Prepare history for Gemini
       const gradingScale = profile?.gradingScale ?? 5.0;
       const cgpa = calculateCGPA(semesters, courses, gradingScale);
       const totalUnits = courses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
@@ -202,7 +195,6 @@ export default function FloatingAIChat() {
         parts: [{ text: userMessage }]
       });
 
-      // Get AI response via server endpoint (gemini-4-hydrogen)
       const response = await generateAIContent({
         contents: historyContents,
         systemInstruction: context,
@@ -211,7 +203,6 @@ export default function FloatingAIChat() {
       
       const aiResponse = response.text || 'I am not sure how to respond to that.';
 
-      // Save AI message to DB
       await addDoc(collection(db, 'chatMessages'), {
         chatId: currentSessionId,
         userId: user.uid,
@@ -220,7 +211,6 @@ export default function FloatingAIChat() {
         createdAt: new Date().toISOString()
       });
 
-      // Update session title if it's still "New Chat"
       const session = sessions.find(s => s.id === currentSessionId);
       if (session && (session.title === 'New Chat' || messages.length === 0)) {
         const titleResponse = await generateAIContent({
@@ -257,31 +247,40 @@ export default function FloatingAIChat() {
 
   if (!user || !isVisible) return null;
 
+  const isMobile = windowWidth < 768;
+  const panelWidth = isMobile
+    ? 'calc(100vw - 1.5rem)'
+    : showHistory
+    ? isHistoryCollapsed
+      ? '464px'
+      : '640px'
+    : '400px';
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ 
-              opacity: 1, 
-              scale: 1, 
+            initial={{ opacity: 0, scale: 0.92, y: 20 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
               y: 0,
-              width: windowWidth < 768 ? '90vw' : (showHistory ? (isHistoryCollapsed ? '464px' : '640px') : '400px')
+              width: panelWidth,
             }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="mb-4 w-[90vw] h-[600px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300"
+            exit={{ opacity: 0, scale: 0.92, y: 20 }}
+            className="mb-3 h-[min(600px,calc(100dvh-6.5rem))] max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300"
           >
             {/* Header */}
-            <div className="p-4 bg-indigo-600 text-white flex items-center justify-between">
+            <div className="p-3.5 sm:p-4 bg-indigo-600 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2">
                 <Sparkles className="h-5 w-5" />
-                <span className="font-bold">GradePro AI</span>
+                <span className="font-bold text-sm sm:text-base">GradePro AI</span>
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-1 sm:space-x-2">
                 <button 
                   onClick={createNewSession}
-                  className="p-1 hover:bg-white/10 rounded-lg transition-colors flex items-center space-x-1"
+                  className="p-1.5 hover:bg-white/10 rounded-lg transition-colors flex items-center space-x-1"
                   title="New Chat"
                 >
                   <Plus className="h-5 w-5" />
@@ -289,14 +288,15 @@ export default function FloatingAIChat() {
                 </button>
                 <button 
                   onClick={() => setShowHistory(!showHistory)}
-                  className="p-1 hover:bg-white/10 rounded-lg transition-colors"
+                  className="p-1.5 hover:bg-white/10 rounded-lg transition-colors"
                   title="Chat History"
                 >
                   <History className="h-5 w-5" />
                 </button>
                 <button 
                   onClick={() => setIsOpen(false)}
-                  className="p-1 hover:bg-white/10 rounded-lg transition-colors"
+                  className="p-1.5 hover:bg-white/10 rounded-lg transition-colors"
+                  aria-label="Close AI chat"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -310,32 +310,44 @@ export default function FloatingAIChat() {
                   <motion.div
                     initial={{ width: 0, opacity: 0 }}
                     animate={{ 
-                      width: isHistoryCollapsed ? 64 : 240, 
+                      width: isMobile ? '100%' : (isHistoryCollapsed ? 64 : 240), 
                       opacity: 1 
                     }}
                     exit={{ width: 0, opacity: 0 }}
-                    className="h-full bg-slate-50 border-r border-slate-200 flex flex-col relative transition-all duration-300 ease-in-out"
+                    className={`${
+                      isMobile ? 'absolute inset-0 z-20' : 'relative'
+                    } h-full bg-slate-50 border-r border-slate-200 flex flex-col transition-all duration-300 ease-in-out`}
                   >
-                    {/* Collapse Toggle Button */}
-                    <button
-                      onClick={() => setIsHistoryCollapsed(!isHistoryCollapsed)}
-                      className="absolute -right-3 top-4 bg-white border border-slate-200 rounded-full p-1 text-slate-400 hover:text-indigo-600 shadow-sm z-20"
-                    >
-                      {isHistoryCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronLeft className="h-3 w-3" />}
-                    </button>
+                    {!isMobile && (
+                      <button
+                        onClick={() => setIsHistoryCollapsed(!isHistoryCollapsed)}
+                        className="absolute -right-3 top-4 bg-white border border-slate-200 rounded-full p-1 text-slate-400 hover:text-indigo-600 shadow-sm z-20"
+                      >
+                        {isHistoryCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronLeft className="h-3 w-3" />}
+                      </button>
+                    )}
 
-                    <div className={`p-4 border-b border-slate-200 flex items-center bg-white ${isHistoryCollapsed ? 'justify-center' : 'justify-between'}`}>
-                      {!isHistoryCollapsed && <h3 className="font-bold text-slate-800 text-sm">History</h3>}
-                      {isHistoryCollapsed && <History className="h-4 w-4 text-slate-400" />}
+                    <div className={`p-4 border-b border-slate-200 flex items-center bg-white ${isHistoryCollapsed && !isMobile ? 'justify-center' : 'justify-between'}`}>
+                      {(!isHistoryCollapsed || isMobile) && <h3 className="font-bold text-slate-800 text-sm">History</h3>}
+                      {isHistoryCollapsed && !isMobile && <History className="h-4 w-4 text-slate-400" />}
+                      {isMobile && (
+                        <button
+                          onClick={() => setShowHistory(false)}
+                          className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                          aria-label="Close history"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                     <div className="p-2 border-b border-slate-200">
                       <button
                         onClick={createNewSession}
-                        title={isHistoryCollapsed ? 'New Chat' : ''}
-                        className={`w-full flex items-center justify-center space-x-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-colors ${isHistoryCollapsed ? 'p-2' : 'px-3 py-2'}`}
+                        title={isHistoryCollapsed && !isMobile ? 'New Chat' : ''}
+                        className={`w-full flex items-center justify-center space-x-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-colors ${isHistoryCollapsed && !isMobile ? 'p-2' : 'px-3 py-2'}`}
                       >
                         <Plus className="h-4 w-4" />
-                        {!isHistoryCollapsed && <span className="text-xs font-medium">New Chat</span>}
+                        {(!isHistoryCollapsed || isMobile) && <span className="text-xs font-medium">New Chat</span>}
                       </button>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2 space-y-1">
@@ -344,21 +356,23 @@ export default function FloatingAIChat() {
                           <button
                             onClick={() => {
                               setActiveSessionId(session.id);
-                              if (window.innerWidth < 768) setShowHistory(false);
+                              if (isMobile) setShowHistory(false);
                             }}
-                            title={isHistoryCollapsed ? session.title : ''}
+                            title={isHistoryCollapsed && !isMobile ? session.title : ''}
                             className={`w-full text-left px-2 py-2 rounded-lg text-xs transition-colors flex items-center space-x-2 pr-8
-                              ${isHistoryCollapsed ? 'justify-center pr-2' : ''}
-                              ${activeSessionId === session.id ? 'bg-indigo-100 text-indigo-900 font-medium' : 'text-slate-600 hover:bg-slate-200'}
+                              ${isHistoryCollapsed && !isMobile ? 'justify-center pr-2' : ''}
+                              ${activeSessionId === session.id
+                                ? 'bg-indigo-100 text-indigo-900 font-medium'
+                                : 'text-slate-600 hover:bg-slate-200/70'}
                             `}
                           >
                             <MessageCircle className="h-3 w-3 shrink-0" />
-                            {!isHistoryCollapsed && <span className="truncate">{session.title}</span>}
+                            {(!isHistoryCollapsed || isMobile) && <span className="truncate">{session.title}</span>}
                           </button>
-                          {!isHistoryCollapsed && (
+                          {(!isHistoryCollapsed || isMobile) && (
                             <button
                               onClick={(e) => deleteSession(e, session.id)}
-                              className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded opacity-0 group-hover:opacity-100 transition-all"
+                              className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-all"
                               title="Delete Chat"
                             >
                               <Trash2 className="h-3 w-3" />
@@ -373,9 +387,9 @@ export default function FloatingAIChat() {
 
               {/* Chat Content */}
               <div className="flex-1 flex flex-col bg-white min-w-0">
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
                   {messages.length === 0 && !isLoading ? (
-                    <div className="h-full flex flex-col items-center justify-center text-center space-y-4 py-12">
+                    <div className="h-full flex flex-col items-center justify-center text-center space-y-4 py-10">
                       <div className="h-12 w-12 bg-indigo-50 rounded-full flex items-center justify-center">
                         <Sparkles className="h-6 w-6 text-indigo-600" />
                       </div>
@@ -388,7 +402,7 @@ export default function FloatingAIChat() {
                     messages.map((msg) => (
                       <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`
-                          max-w-[85%] p-3 rounded-2xl text-sm
+                          max-w-[85%] p-3 rounded-2xl text-sm break-words
                           ${msg.role === 'user' 
                             ? 'bg-indigo-600 text-white rounded-tr-none shadow-sm' 
                             : 'bg-slate-50 text-slate-800 border border-slate-100 rounded-tl-none shadow-sm'}
@@ -415,7 +429,7 @@ export default function FloatingAIChat() {
                 </div>
 
                 {/* Input */}
-                <div className="p-4 bg-white border-t border-slate-100">
+                <div className="p-3 sm:p-4 bg-white border-t border-slate-100 shrink-0">
                   <div className="flex items-center space-x-2">
                     <input
                       type="text"
@@ -424,12 +438,13 @@ export default function FloatingAIChat() {
                       onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                       placeholder="Ask GradePro AI..."
                       disabled={isLoading}
-                      className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-xl text-sm transition-all outline-none disabled:opacity-50"
+                      className="flex-1 min-w-0 px-3.5 sm:px-4 py-2 bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 rounded-xl text-sm transition-all outline-none disabled:opacity-50"
                     />
                     <button
                       onClick={handleSend}
                       disabled={!input.trim() || isLoading}
-                      className="p-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="p-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+                      aria-label="Send message"
                     >
                       <Send className="h-4 w-4" />
                     </button>
@@ -446,12 +461,13 @@ export default function FloatingAIChat() {
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={isOpen ? 'Close GradePro AI' : 'Open GradePro AI'}
         className={`
-          h-14 w-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300
+          h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300
           ${isOpen ? 'bg-white text-indigo-600 border border-slate-200' : 'bg-indigo-600 text-white'}
         `}
       >
-        {isOpen ? <X className="h-6 w-6" /> : <Sparkles className="h-6 w-6" />}
+        {isOpen ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <Sparkles className="h-5 w-5 sm:h-6 sm:w-6" />}
       </motion.button>
     </div>
   );
