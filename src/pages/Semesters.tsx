@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { calculateCGPA } from '../utils/gpa';
+import { calculateGPA } from '../utils/gpa';
 import { generateCurriculum } from '../utils/ai';
 import { Plus, Trash2, ChevronRight, BookOpen, Sparkles, Loader2 as LoaderIcon, FileUp } from 'lucide-react';
 import TranscriptScanner from '../components/TranscriptScanner';
@@ -54,7 +54,8 @@ export default function Semesters() {
         profile.institution || 'University',
         profile.department || 'Department',
         level,
-        user.uid
+        user.uid,
+        profile.gradingScale ?? 5.0
       );
       setIsAdding(false);
       setFeedback({ type: 'success', message: `Generated ${level} curriculum.` });
@@ -197,8 +198,8 @@ export default function Semesters() {
           <AnimatePresence>
           {semesters.map((semester, index) => {
             const semesterCourses = courses.filter(c => c.semesterId === semester.id);
-            const gpa = calculateCGPA([semester], semesterCourses);
-            const totalUnits = semesterCourses.reduce((acc, c) => acc + c.units, 0);
+            const gpa = calculateGPA(semesterCourses, profile?.gradingScale ?? 5.0);
+            const totalUnits = semesterCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
 
             return (
               <motion.div 

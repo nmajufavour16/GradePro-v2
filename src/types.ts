@@ -22,6 +22,11 @@ export interface UserProfile {
   level?: string;
   role?: 'admin' | 'user';
   hasCompletedTour?: boolean;
+  notificationPreferences?: {
+    gpaAlerts: boolean;
+    aiSuggestions: boolean;
+  };
+  themePreference?: 'light' | 'dark' | 'system';
   createdAt?: string;
 }
 

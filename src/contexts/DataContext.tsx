@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, writeBatch } from 'firebase/firestore';
 import { db } from '@/src/firebase';
 import { Semester, Course, OperationType } from '@/src/types';
 import { useAuth } from './AuthContext';
 import { handleFirestoreError } from '@/src/utils/firebaseErrors';
+import { sortSemestersChronologically } from '@/src/utils/gpa';
 
 interface DataContextType {
   semesters: Semester[];
@@ -45,9 +46,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const qSemesters = query(collection(db, 'semesters'), where('userId', '==', user.uid));
     const unsubSemesters = onSnapshot(qSemesters, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Semester));
-      // Sort by creation date or level
-      data.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-      setSemesters(data);
+      setSemesters(sortSemestersChronologically(data));
       semestersReady = true;
       checkAllReady();
     }, (error) => {
@@ -102,11 +101,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const deleteSemester = async (id: string) => {
     if (!user) return;
     try {
-      await deleteDoc(doc(db, 'semesters', id));
-      // Also delete associated courses
       const semesterCourses = courses.filter(c => c.semesterId === id);
-      for (const course of semesterCourses) {
-        await deleteDoc(doc(db, 'courses', course.id));
+      const refsToDelete = [
+        doc(db, 'semesters', id),
+        ...semesterCourses.map(course => doc(db, 'courses', course.id))
+      ];
+
+      const CHUNK_SIZE = 450;
+      for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        const chunk = refsToDelete.slice(i, i + CHUNK_SIZE);
+        chunk.forEach(ref => batch.delete(ref));
+        await batch.commit();
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `semesters/${id}`);

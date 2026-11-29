@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { scanTranscript } from '../utils/ai';
-import { getGradePoint } from '../utils/gpa';
+import { getGradePoint, inferCourseCategory } from '../utils/gpa';
 import { FileUp, Loader2, CheckCircle, AlertCircle, X, Hash } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { collection, addDoc } from 'firebase/firestore';
@@ -67,26 +67,35 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
   const handleImport = async () => {
     if (!results || !user) return;
     setIsScanning(true);
+    setError(null);
+    const gradingScale = profile?.gradingScale ?? 5.0;
 
     try {
       for (const sem of results.semesters) {
         const semRef = await addDoc(collection(db, 'semesters'), {
           userId: user.uid,
-          name: sem.name,
-          level: sem.level,
+          name: (sem.name || 'First Semester').trim(),
+          level: (sem.level || '100 Level').trim(),
           createdAt: new Date().toISOString()
         });
 
         for (const course of sem.courses) {
+          const normalizedGrade = (course.grade || 'A').trim().toUpperCase();
+          const parsedUnits = Number(course.units);
+          const units = Number.isFinite(parsedUnits) && parsedUnits >= 0 ? Math.min(parsedUnits, 10) : 3;
+          const code = (course.code || '').trim().toUpperCase();
+          const title = (course.title || '').trim();
+          const category = inferCourseCategory({ code, title, category: course.category });
+
           await addDoc(collection(db, 'courses'), {
             userId: user.uid,
             semesterId: semRef.id,
-            code: course.code,
-            title: course.title,
-            units: course.units || 3,
-            grade: course.grade || 'A',
-            gradePoint: getGradePoint(course.grade || 'A', profile?.gradingScale || 5.0),
-            category: course.category || 'Core',
+            code,
+            title,
+            units,
+            grade: normalizedGrade,
+            gradePoint: getGradePoint(normalizedGrade, gradingScale),
+            category,
             createdAt: new Date().toISOString()
           });
         }
@@ -204,11 +213,11 @@ export default function TranscriptScanner({ onClose }: TranscriptScannerProps) {
                             <tr key={cidx}>
                               <td className="py-2 font-medium text-slate-900">{c.code}</td>
                               <td className="py-2 text-slate-500 truncate max-w-[150px]">{c.title}</td>
-                              <td className="py-2 text-center text-[10px] font-bold text-indigo-400 uppercase">{c.category || 'Core'}</td>
+                              <td className="py-2 text-center text-[10px] font-bold text-indigo-400 uppercase">{inferCourseCategory(c)}</td>
                               <td className="py-2 text-center text-slate-900 font-medium">{c.units}</td>
                               <td className="py-2 text-center">
                                 <span className="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md font-bold">
-                                  {c.grade}
+                                  {(c.grade || 'A').trim().toUpperCase()}
                                 </span>
                               </td>
                             </tr>

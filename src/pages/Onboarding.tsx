@@ -43,7 +43,13 @@ export default function Onboarding() {
     try {
       await updateProfile(formData);
       if (autoGenerate && user?.uid) {
-        await generateCurriculum(formData.institution, formData.department, formData.level, user.uid);
+        await generateCurriculum(
+          formData.institution,
+          formData.department,
+          formData.level,
+          user.uid,
+          profile?.gradingScale ?? 5.0
+        );
       }
       navigate('/dashboard');
     } catch (error) {

@@ -55,15 +55,15 @@ export default function FloatingAIChat() {
       loadedSessions.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
       
       setSessions(loadedSessions);
-      if (loadedSessions.length > 0 && !activeSessionId) {
-        setActiveSessionId(loadedSessions[0].id);
+      if (loadedSessions.length > 0) {
+        setActiveSessionId(prev => prev ?? loadedSessions[0].id);
       }
     }, (error) => {
       console.error('Error fetching sessions:', error);
     });
 
     return () => unsubscribe();
-  }, [user, isOpen, activeSessionId, isVisible]);
+  }, [user, isOpen, isVisible]);
 
   // Load messages for active session
   useEffect(() => {
@@ -167,8 +167,9 @@ export default function FloatingAIChat() {
       });
 
       // Prepare history for Gemini
-      const cgpa = calculateCGPA(semesters, courses);
-      const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
+      const gradingScale = profile?.gradingScale ?? 5.0;
+      const cgpa = calculateCGPA(semesters, courses, gradingScale);
+      const totalUnits = courses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
       
       const context = `
         You are GradePro AI, a comprehensive Study Assistant and academic tutor.

@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { User, Bell, Moon, CheckCircle2, Save, Loader2, AlertCircle, HelpCircle, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { auth, db } from '../firebase';
 import { deleteUser } from 'firebase/auth';
-import { doc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 
 type Tab = 'account' | 'notifications' | 'appearance' | 'help';
 
@@ -12,6 +12,8 @@ export default function Settings() {
   const { profile, updateProfile, logout } = useAuth();
   const [loading, setLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [savingNotifications, setSavingNotifications] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('account');
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
@@ -22,31 +24,60 @@ export default function Settings() {
     institution: profile?.institution || '',
     faculty: profile?.faculty || '',
     department: profile?.department || '',
-    level: profile?.level || '',
+    level: profile?.level || '100 Level',
     gradingScale: profile?.gradingScale?.toString() || '5.0',
     targetCGPA: profile?.targetCGPA?.toString() || '4.5',
   });
 
   const [notifications, setNotifications] = useState({
-    gpaAlerts: true,
-    aiSuggestions: true,
-    marketing: false,
+    gpaAlerts: profile?.notificationPreferences?.gpaAlerts ?? true,
+    aiSuggestions: profile?.notificationPreferences?.aiSuggestions ?? true,
   });
+
+  useEffect(() => {
+    if (!profile) return;
+    setFormData({
+      name: profile.displayName || '',
+      institution: profile.institution || '',
+      faculty: profile.faculty || '',
+      department: profile.department || '',
+      level: profile.level || '100 Level',
+      gradingScale: (profile.gradingScale ?? 5.0).toString(),
+      targetCGPA: (profile.targetCGPA ?? 4.5).toString(),
+    });
+    setNotifications({
+      gpaAlerts: profile.notificationPreferences?.gpaAlerts ?? true,
+      aiSuggestions: profile.notificationPreferences?.aiSuggestions ?? true,
+    });
+  }, [profile]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setMessage(null);
 
+    const parsedScale = parseFloat(formData.gradingScale);
+    const parsedTarget = parseFloat(formData.targetCGPA);
+
+    if (![4.0, 5.0, 7.0].includes(parsedScale)) {
+      setMessage({ type: 'error', text: 'Please select a valid grading scale.' });
+      return;
+    }
+
+    if (!Number.isFinite(parsedTarget) || parsedTarget < 0 || parsedTarget > parsedScale) {
+      setMessage({ type: 'error', text: `Target CGPA must be between 0.00 and ${parsedScale.toFixed(1)}.` });
+      return;
+    }
+
+    setLoading(true);
     try {
       await updateProfile({
-        displayName: formData.name,
-        institution: formData.institution,
-        faculty: formData.faculty,
-        department: formData.department,
+        displayName: formData.name.trim(),
+        institution: formData.institution.trim(),
+        faculty: formData.faculty.trim(),
+        department: formData.department.trim(),
         level: formData.level,
-        gradingScale: parseFloat(formData.gradingScale),
-        targetCGPA: parseFloat(formData.targetCGPA),
+        gradingScale: parsedScale,
+        targetCGPA: parsedTarget,
       });
       setMessage({ type: 'success', text: 'Settings updated successfully!' });
       setTimeout(() => {
@@ -60,21 +91,59 @@ export default function Settings() {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    if (!window.confirm("Are you sure you want to delete your account? This action cannot be undone and your data will be permanently lost.")) {
-      return;
+  const handleNotificationToggle = async (key: 'gpaAlerts' | 'aiSuggestions', value: boolean) => {
+    const previous = notifications;
+    const updated = { ...notifications, [key]: value };
+    setNotifications(updated);
+    setSavingNotifications(true);
+    setMessage(null);
+
+    try {
+      await updateProfile({ notificationPreferences: updated });
+      setMessage({ type: 'success', text: 'Notification preferences saved.' });
+      setTimeout(() => {
+        setMessage(prev => (prev?.type === 'success' ? null : prev));
+      }, 3000);
+    } catch (error) {
+      console.error('Failed to update notification preferences:', error);
+      setNotifications(previous);
+      setMessage({ type: 'error', text: 'Failed to save notification preferences. Please try again.' });
+    } finally {
+      setSavingNotifications(false);
     }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!auth.currentUser) return;
     setIsDeleting(true);
     setMessage(null);
+    const uid = auth.currentUser.uid;
+
     try {
-      if (auth.currentUser) {
-        const userDocRef = doc(db, 'users', auth.currentUser.uid);
-        await deleteDoc(userDocRef);
-        await deleteUser(auth.currentUser);
-        await logout();
+      const privateCollections = ['semesters', 'courses', 'chatSessions', 'chatMessages', 'notifications'];
+      const snapshots = await Promise.all(
+        privateCollections.map(colName =>
+          getDocs(query(collection(db, colName), where('userId', '==', uid)))
+        )
+      );
+
+      const refsToDelete = [
+        ...snapshots.flatMap(snap => snap.docs.map(d => d.ref)),
+        doc(db, 'users', uid),
+      ];
+
+      const CHUNK_SIZE = 450;
+      for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        refsToDelete.slice(i, i + CHUNK_SIZE).forEach(ref => batch.delete(ref));
+        await batch.commit();
       }
+
+      await deleteUser(auth.currentUser);
+      await logout().catch(() => {});
     } catch (error: any) {
       console.error('Delete account error:', error);
+      setConfirmDelete(false);
       if (error.code === 'auth/requires-recent-login') {
         setMessage({ type: 'error', text: 'Security requirement: Please log out and log back in, then try deleting your account again.' });
       } else {
@@ -270,30 +339,53 @@ export default function Settings() {
 
                 {/* Danger Zone */}
                 <div className="mt-10 pt-8 border-t border-red-100">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-red-50 p-6 rounded-2xl border border-red-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-red-50 p-6 rounded-2xl border border-red-100 gap-4">
                     <div>
                       <h3 className="text-lg font-bold text-red-900 flex items-center">
                         <AlertCircle className="h-5 w-5 mr-2" />
                         Danger Zone
                       </h3>
                       <p className="text-sm text-red-700 mt-1 max-w-lg">
-                        Permanently delete your account and all of your content. This action is not reversible, so please continue with caution.
+                        Permanently delete your account, semesters, courses, and chat history. This action is not reversible.
                       </p>
                     </div>
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handleDeleteAccount}
-                      disabled={isDeleting}
-                      className="mt-4 sm:mt-0 flex items-center justify-center px-6 py-2.5 bg-white text-red-600 font-bold border border-red-200 rounded-xl hover:bg-red-50 hover:border-red-300 transition-colors whitespace-nowrap shadow-sm disabled:opacity-50"
-                    >
-                      {isDeleting ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
+                    {!confirmDelete ? (
+                      <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        disabled={isDeleting}
+                        className="mt-4 sm:mt-0 flex items-center justify-center px-6 py-2.5 bg-white text-red-600 font-bold border border-red-200 rounded-xl hover:bg-red-50 hover:border-red-300 transition-colors whitespace-nowrap shadow-sm disabled:opacity-50"
+                      >
                         <Trash2 className="h-4 w-4 mr-2" />
-                      )}
-                      Delete Account
-                    </motion.button>
+                        Delete Account
+                      </motion.button>
+                    ) : (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          disabled={isDeleting}
+                          className="px-4 py-2 bg-white text-slate-700 font-medium border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors text-sm disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeleteAccount}
+                          disabled={isDeleting}
+                          className="flex items-center justify-center px-4 py-2 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition-colors text-sm whitespace-nowrap shadow-sm disabled:opacity-50"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4 mr-2" />
+                          )}
+                          Confirm Account Deletion
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.section>
@@ -325,10 +417,11 @@ export default function Settings() {
                       <input 
                         type="checkbox" 
                         checked={notifications.gpaAlerts} 
-                        onChange={e => setNotifications({...notifications, gpaAlerts: e.target.checked})}
+                        disabled={savingNotifications}
+                        onChange={e => handleNotificationToggle('gpaAlerts', e.target.checked)}
                         className="sr-only peer" 
                       />
-                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 peer-disabled:opacity-60"></div>
                     </label>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/50">
@@ -340,10 +433,11 @@ export default function Settings() {
                       <input 
                         type="checkbox" 
                         checked={notifications.aiSuggestions} 
-                        onChange={e => setNotifications({...notifications, aiSuggestions: e.target.checked})}
+                        disabled={savingNotifications}
+                        onChange={e => handleNotificationToggle('aiSuggestions', e.target.checked)}
                         className="sr-only peer" 
                       />
-                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 peer-disabled:opacity-60"></div>
                     </label>
                   </div>
                 </div>

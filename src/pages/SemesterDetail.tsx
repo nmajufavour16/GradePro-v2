@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AppMetadata } from '../types';
-import { calculateGPA, getGradePoint } from '../utils/gpa';
+import { calculateGPA, getAvailableGrades, getCourseGradePoint, getGradePoint, inferCourseCategory, CourseCategory } from '../utils/gpa';
 import { ArrowLeft, Plus, Trash2, Edit2, Check, X, Sparkles, Loader2 as LoaderIcon, Target as SimulatorIcon, Calendar as RoadmapIcon } from 'lucide-react';
 import { generateCoursesForSemester } from '../utils/ai';
 import GPASimulator from '../components/GPASimulator';
@@ -21,18 +21,21 @@ export default function SemesterDetail() {
   const { user, profile } = useAuth();
   const [metadata, setMetadata] = useState<AppMetadata | null>(null);
   
+  const gradingScale = profile?.gradingScale ?? 5.0;
   const semester = semesters.find(s => s.id === id);
   const semesterCourses = courses.filter(c => c.semesterId === id);
-  const gpa = calculateGPA(semesterCourses);
-  const totalUnits = semesterCourses.reduce((acc, c) => acc + c.units, 0);
+  const gpa = calculateGPA(semesterCourses, gradingScale);
+  const totalUnits = semesterCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
 
   const [isAdding, setIsAdding] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [confirmAutoGenerate, setConfirmAutoGenerate] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [managingCourseId, setManagingCourseId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [hasManualCategory, setHasManualCategory] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   const [formData, setFormData] = useState({
@@ -41,7 +44,7 @@ export default function SemesterDetail() {
     units: 3,
     grade: 'A',
     score: '',
-    category: 'General' as any,
+    category: 'Core' as CourseCategory,
     isCarryover: false
   });
 
@@ -62,18 +65,23 @@ export default function SemesterDetail() {
 
   const handleCodeChange = (code: string) => {
     const upperCode = code.toUpperCase();
-    setFormData({ ...formData, code: upperCode });
-    
-    // Auto-fill title and units if template exists
     const template = metadata?.courseTemplates?.find(t => t.code === upperCode);
-    if (template) {
-      setFormData(prev => ({
+
+    setFormData(prev => {
+      const nextTitle = template ? template.title : prev.title;
+      const nextUnits = template ? template.units : prev.units;
+      const nextCategory = hasManualCategory
+        ? prev.category
+        : inferCourseCategory({ code: upperCode, title: nextTitle });
+
+      return {
         ...prev,
         code: upperCode,
-        title: template.title,
-        units: template.units
-      }));
-    }
+        title: nextTitle,
+        units: nextUnits,
+        category: nextCategory
+      };
+    });
   };
 
   if (dataLoading) {
@@ -91,14 +99,29 @@ export default function SemesterDetail() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setFeedback(null);
-    const gradePoint = getGradePoint(formData.grade, profile?.gradingScale || 5.0);
+
+    const parsedUnits = Number(formData.units);
+    if (!Number.isFinite(parsedUnits) || parsedUnits < 0 || parsedUnits > 10) {
+      setFeedback({ type: 'error', message: 'Course units must be between 0 and 10.' });
+      return;
+    }
+
+    if (formData.score !== '') {
+      const parsedScore = Number(formData.score);
+      if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+        setFeedback({ type: 'error', message: 'Score must be between 0 and 100.' });
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    const gradePoint = getGradePoint(formData.grade, gradingScale);
     
     const courseData: any = {
       code: formData.code.trim().toUpperCase(),
       title: formData.title.trim(),
-      units: Number(formData.units),
+      units: parsedUnits,
       grade: formData.grade,
       gradePoint,
       category: formData.category,
@@ -126,11 +149,12 @@ export default function SemesterDetail() {
         setFeedback({ type: 'success', message: `${courseData.code} added to semester.` });
         
         // Fire confetti for A grades
-        if (formData.grade === 'A') {
+        if (formData.grade === 'A' || formData.grade === 'A+') {
           fireSingleConfetti();
         }
       }
-      setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'General' });
+      setHasManualCategory(false);
+      setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'Core' });
     } catch (error) {
       console.error('Error saving course:', error);
       setFeedback({ type: 'error', message: 'Failed to save course changes. Please check your permissions or try again.' });
@@ -141,13 +165,14 @@ export default function SemesterDetail() {
 
   const handleEdit = (course: any) => {
     setFeedback(null);
+    setHasManualCategory(true);
     setFormData({
       code: course.code,
       title: course.title || '',
       units: course.units,
       grade: course.grade,
-      score: course.score?.toString() || '',
-      category: course.category || 'General',
+      score: course.score !== undefined && course.score !== null ? course.score.toString() : '',
+      category: inferCourseCategory(course),
       isCarryover: course.isCarryover || false
     });
     setEditingId(course.id);
@@ -168,13 +193,9 @@ export default function SemesterDetail() {
     }
   };
 
-  const handleAutoGenerate = async () => {
+  const executeAutoGenerate = async () => {
     if (!profile || !user || !semester) return;
-    
-    if (semesterCourses.length > 0) {
-      if (!confirm('This will add standard courses to your existing ones. Continue?')) return;
-    }
-
+    setConfirmAutoGenerate(false);
     setIsGenerating(true);
     setFeedback(null);
     try {
@@ -184,7 +205,8 @@ export default function SemesterDetail() {
         semester.level,
         semester.name,
         user.uid,
-        semester.id
+        semester.id,
+        gradingScale
       );
       setFeedback({ type: 'success', message: 'Standard courses generated for this semester.' });
     } catch (error) {
@@ -194,6 +216,18 @@ export default function SemesterDetail() {
       setIsGenerating(false);
     }
   };
+
+  const handleAutoGenerate = () => {
+    if (!profile || !user || !semester) return;
+    if (semesterCourses.length > 0) {
+      setConfirmAutoGenerate(true);
+      return;
+    }
+    executeAutoGenerate();
+  };
+
+  const scaleGrades = getAvailableGrades(gradingScale);
+  const gradeOptions = scaleGrades.includes(formData.grade) ? scaleGrades : [formData.grade, ...scaleGrades];
 
   return (
     <motion.div 
@@ -255,6 +289,37 @@ export default function SemesterDetail() {
       <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <AnimatePresence>
+        {confirmAutoGenerate && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <p className="text-sm font-medium text-amber-900">
+              This will append standard AI-generated courses to your existing courses in this semester. Continue?
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setConfirmAutoGenerate(false)}
+                className="px-4 py-1.5 bg-white text-slate-700 border border-slate-200 text-sm font-medium rounded-xl hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeAutoGenerate}
+                className="px-4 py-1.5 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 transition-colors"
+              >
+                Continue
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
       {isAdding && (
         <motion.div 
           initial={{ opacity: 0, height: 0, y: -20 }}
@@ -285,7 +350,14 @@ export default function SemesterDetail() {
                 type="text"
                 placeholder="e.g. Calculus I"
                 value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                onChange={(e) => {
+                  const nextTitle = e.target.value;
+                  setFormData(prev => ({
+                    ...prev,
+                    title: nextTitle,
+                    category: hasManualCategory ? prev.category : inferCourseCategory({ code: prev.code, title: nextTitle })
+                  }));
+                }}
                 className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
               />
             </div>
@@ -308,16 +380,31 @@ export default function SemesterDetail() {
                 onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
                 className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
               >
-                {['A', 'B', 'C', 'D', 'E', 'F'].map(g => (
+                {gradeOptions.map(g => (
                   <option key={g} value={g}>{g}</option>
                 ))}
               </select>
             </div>
             <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Score (Optional)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                placeholder="0-100"
+                value={formData.score}
+                onChange={(e) => setFormData({ ...formData, score: e.target.value })}
+                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Category</label>
               <select
                 value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value as any })}
+                onChange={(e) => {
+                  setHasManualCategory(true);
+                  setFormData({ ...formData, category: e.target.value as CourseCategory });
+                }}
                 className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
               >
                 {['General', 'Core', 'Elective', 'Practical'].map(c => (
@@ -343,7 +430,8 @@ export default function SemesterDetail() {
                 onClick={() => {
                   setIsAdding(false);
                   setEditingId(null);
-                  setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'General' });
+                  setHasManualCategory(false);
+                  setFormData({ code: '', title: '', units: 3, grade: 'A', score: '', isCarryover: false, category: 'Core' });
                 }}
                 className="px-6 py-2 bg-slate-100 text-slate-700 font-medium rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
               >
@@ -373,6 +461,7 @@ export default function SemesterDetail() {
               <tr className="bg-slate-50 border-b border-slate-200">
                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider">Course Code</th>
                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider">Title</th>
+                <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Category</th>
                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Units</th>
                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Grade</th>
                 <th className="px-6 py-4 text-sm font-semibold text-slate-600 uppercase tracking-wider text-center">Points</th>
@@ -383,7 +472,7 @@ export default function SemesterDetail() {
               <AnimatePresence>
               {semesterCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
                     No courses added yet.
                   </td>
                 </tr>
@@ -408,13 +497,18 @@ export default function SemesterDetail() {
                       </div>
                     </td>
                     <td className="px-6 py-4 text-slate-600">{course.title || '-'}</td>
+                    <td className="px-6 py-4 text-center">
+                      <span className="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded-md">
+                        {inferCourseCategory(course)}
+                      </span>
+                    </td>
                     <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">{course.units}</td>
                     <td className="px-6 py-4 text-center">
                       <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm
-                        ${course.grade === 'A' ? 'bg-emerald-100 text-emerald-700' :
-                          course.grade === 'B' ? 'bg-blue-100 text-blue-700' :
-                          course.grade === 'C' ? 'bg-yellow-100 text-yellow-700' :
-                          course.grade === 'D' ? 'bg-orange-100 text-orange-700' :
+                        ${course.grade.startsWith('A') ? 'bg-emerald-100 text-emerald-700' :
+                          course.grade.startsWith('B') ? 'bg-blue-100 text-blue-700' :
+                          course.grade.startsWith('C') ? 'bg-yellow-100 text-yellow-700' :
+                          course.grade.startsWith('D') ? 'bg-orange-100 text-orange-700' :
                           'bg-red-100 text-red-700'
                         }
                       `}>
@@ -422,7 +516,7 @@ export default function SemesterDetail() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-center font-medium text-slate-900 tabular-nums">
-                      {((typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade, profile?.gradingScale || 5.0)) * course.units).toFixed(1)}
+                      {(getCourseGradePoint(course, gradingScale) * (Number(course.units) || 0)).toFixed(1)}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className={`flex items-center justify-end space-x-2 transition-all ${deletingId === course.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>

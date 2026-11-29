@@ -6,7 +6,7 @@ import FloatingAIChat from './FloatingAIChat';
 import UserTour from './UserTour';
 import { GradeProLogo } from './GradeProLogo';
 import InstallPrompt from './InstallPrompt';
-import { collection, query, where, onSnapshot, orderBy, limit, updateDoc, doc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, updateDoc, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Notification } from '../types';
 
@@ -34,20 +34,16 @@ export default function Layout() {
   useEffect(() => {
     if (!user) return;
 
-    // Ask for permissions
-    if ('Notification' in window && window.Notification.permission === 'default') {
-      window.Notification.requestPermission();
-    }
-
     const q = query(
-      collection(db, 'notifications'), 
-      where('userId', '==', user.uid),
-      orderBy('createdAt', 'desc'),
-      limit(20)
+      collection(db, 'notifications'),
+      where('userId', '==', user.uid)
     );
 
     const unsub = onSnapshot(q, (snapshot) => {
-      const notifs = snapshot.docs.map(d => ({id: d.id, ...d.data()} as Notification));
+      const notifs = snapshot.docs
+        .map(d => ({ id: d.id, ...d.data() } as Notification))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 20);
       const unread = notifs.filter(n => !n.read);
       
       setNotifications(notifs);
@@ -65,6 +61,8 @@ export default function Layout() {
       }
       
       previousNotificationsRef.current = unread.length;
+    }, (error) => {
+      console.error('Error fetching notifications:', error);
     });
 
     return () => unsub();
@@ -161,6 +159,9 @@ export default function Layout() {
             <button
               onClick={() => {
                 setShowNotificationDropdown(!showNotificationDropdown);
+                if ('Notification' in window && window.Notification.permission === 'default') {
+                  window.Notification.requestPermission().catch(() => {});
+                }
                 if (unreadNotifications > 0) markNotificationsRead();
               }}
               title={isCollapsed ? 'Notifications' : ''}

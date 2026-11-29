@@ -128,11 +128,6 @@ export default function CourseLibrary() {
       handleFirestoreError(error, OperationType.LIST, 'courseReviewReplies');
     });
 
-    // Ask for Notification Permissions
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
-    }
-
     return () => {
       unsubReviews();
       unsubMaterials();
@@ -873,7 +868,7 @@ export default function CourseLibrary() {
                       type="number" 
                       className="w-full px-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
                       value={courseForm.units}
-                      onChange={e => setCourseForm({...courseForm, units: parseInt(e.target.value)})}
+                      onChange={e => setCourseForm({...courseForm, units: parseInt(e.target.value, 10) || 0})}
                     />
                   </div>
                 </div>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
-import { calculateCGPA, calculateGPA, getGradePoint } from '../utils/gpa';
+import { calculateCGPA, calculateGPA, getCourseGradePoint } from '../utils/gpa';
 import { Printer, Download, BookOpen, GraduationCap, Sparkles, Loader2 } from 'lucide-react';
 import { GradeProLogo } from '../components/GradeProLogo';
 import ReactMarkdown from 'react-markdown';
@@ -22,16 +22,19 @@ export default function Report() {
     return <ReportSkeleton />;
   }
 
-  const cgpa = calculateCGPA(semesters, courses);
-  const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
+  const gradingScale = profile?.gradingScale ?? 5.0;
+  const validSemesterIds = new Set(semesters.map(s => s.id));
+  const validCourses = courses.filter(c => validSemesterIds.has(c.semesterId));
+  const cgpa = calculateCGPA(semesters, validCourses, gradingScale);
+  const totalUnits = validCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
 
   const generateInsights = async () => {
     setIsGenerating(true);
     setFeedback(null);
     try {
       const academicData = semesters.map(s => {
-        const sCourses = courses.filter(c => c.semesterId === s.id);
-        const gpa = calculateGPA(sCourses);
+        const sCourses = validCourses.filter(c => c.semesterId === s.id);
+        const gpa = calculateGPA(sCourses, gradingScale);
         return `Semester: ${s.name} (${s.level}) - GPA: ${gpa.toFixed(2)}, Courses: ${sCourses.map(c => `${c.code} (${c.grade})`).join(', ')}`;
       }).join('\n');
 
@@ -218,9 +221,9 @@ export default function Report() {
               <p className="text-slate-500 italic">No academic records found.</p>
             ) : (
               semesters.map(semester => {
-                const semesterCourses = courses.filter(c => c.semesterId === semester.id);
-                const gpa = calculateGPA(semesterCourses);
-                const sUnits = semesterCourses.reduce((acc, c) => acc + c.units, 0);
+                const semesterCourses = validCourses.filter(c => c.semesterId === semester.id);
+                const gpa = calculateGPA(semesterCourses, gradingScale);
+                const sUnits = semesterCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
 
                 return (
                   <div key={semester.id} className="break-inside-avoid">
@@ -254,7 +257,7 @@ export default function Report() {
                                 <td className="px-4 py-2 text-sm text-center font-medium text-slate-900 border-r border-slate-200 tabular-nums">{course.units}</td>
                                 <td className="px-4 py-2 text-sm text-center font-bold text-slate-900 border-r border-slate-200">{course.grade}</td>
                                 <td className="px-4 py-2 text-sm text-center font-medium text-slate-900 tabular-nums">
-                                  {((typeof course.gradePoint === 'number' ? course.gradePoint : getGradePoint(course.grade, profile?.gradingScale || 5.0)) * course.units).toFixed(1)}
+                                  {(getCourseGradePoint(course, gradingScale) * (Number(course.units) || 0)).toFixed(1)}
                                 </td>
                               </tr>
                             ))

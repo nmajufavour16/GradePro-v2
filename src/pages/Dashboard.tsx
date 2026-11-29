@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
-import { calculateCGPA, getGradePoint } from '../utils/gpa';
+import { calculateCGPA, calculateGPA, formatSemesterLabel, getCourseGradePoint, inferCourseCategory, roundToTwo } from '../utils/gpa';
 import { TrendingUp, Target, BookOpen, GraduationCap, Edit2, Check, Sparkles, BrainCircuit, Lightbulb, ChevronRight, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
@@ -25,30 +25,46 @@ export default function Dashboard() {
     return <DashboardSkeleton />;
   }
 
-  const cgpa = calculateCGPA(semesters, courses);
-  const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
+  const gradingScale = profile?.gradingScale ?? 5.0;
+  const targetCGPA = profile?.targetCGPA ?? 4.5;
+  const validSemesterIds = new Set(semesters.map(s => s.id));
+  const validCourses = courses.filter(c => validSemesterIds.has(c.semesterId));
 
-  const chartData = semesters.map(s => {
-    const sCourses = courses.filter(c => c.semesterId === s.id);
-    const gpa = calculateCGPA([s], sCourses);
-    return { name: s.name, gpa };
-  });
+  const cgpa = calculateCGPA(semesters, validCourses, gradingScale);
+  const totalUnits = validCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
+  const targetDelta = roundToTwo(targetCGPA - cgpa);
 
-  const categoryData = ['General', 'Core', 'Elective', 'Practical'].map(cat => {
-    const catCourses = courses.filter(c => c.category === cat);
-    const catUnits = catCourses.reduce((acc, c) => acc + c.units, 0);
-    const gpa = catCourses.length > 0 && catUnits > 0
-      ? catCourses.reduce((acc, c) => {
-          const gp = typeof c.gradePoint === 'number' ? c.gradePoint : getGradePoint(c.grade || 'A', profile?.gradingScale || 5.0);
-          return acc + (gp * c.units);
-        }, 0) / catUnits
+  const chartData = semesters
+    .map(s => {
+      const sCourses = validCourses.filter(c => c.semesterId === s.id);
+      const sUnits = sCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
+      if (sUnits === 0) return null;
+      return {
+        name: formatSemesterLabel(s),
+        fullLabel: `${s.level} · ${s.name}`,
+        gpa: calculateGPA(sCourses, gradingScale),
+        units: sUnits
+      };
+    })
+    .filter((d): d is NonNullable<typeof d> => d !== null);
+
+  const categoryData = (['General', 'Core', 'Elective', 'Practical'] as const).map(cat => {
+    const catCourses = validCourses.filter(c => inferCourseCategory(c) === cat);
+    const catUnits = catCourses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
+    const gpa = catUnits > 0
+      ? roundToTwo(
+          catCourses.reduce((acc, c) => {
+            const gp = getCourseGradePoint(c, gradingScale);
+            return acc + gp * (Number(c.units) || 0);
+          }, 0) / catUnits
+        )
       : 0;
-    return { subject: cat, A: gpa, fullMark: profile?.gradingScale || 5.0 };
+    return { subject: cat, A: gpa, fullMark: gradingScale, count: catCourses.length };
   });
 
   const handleSaveTarget = async () => {
     const val = parseFloat(targetInput);
-    const maxScale = profile?.gradingScale || 5.0;
+    const maxScale = gradingScale;
     if (isNaN(val) || val < 0 || val > maxScale) {
       setFeedback({ type: 'error', message: `Target CGPA must be between 0.00 and ${maxScale.toFixed(1)}.` });
       return;
@@ -128,7 +144,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="text-4xl font-bold text-slate-900 group-hover:text-indigo-700 transition-colors tabular-nums">{cgpa.toFixed(2)}</div>
-          <p className="text-sm text-slate-500 mt-2 tabular-nums">Out of {profile?.gradingScale || 5.0}</p>
+          <p className="text-sm text-slate-500 mt-2 tabular-nums">Out of {gradingScale.toFixed(1)}</p>
         </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} whileHover={{ y: -5 }} id="tour-target" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col hover:shadow-lg transition-all group">
@@ -165,10 +181,10 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <div className="text-4xl font-bold text-slate-900 tabular-nums">{profile?.targetCGPA?.toFixed(2) || '4.50'}</div>
+                <div className="text-4xl font-bold text-slate-900 tabular-nums">{targetCGPA.toFixed(2)}</div>
                 <button
                   onClick={() => {
-                    setTargetInput((profile?.targetCGPA ?? 4.5).toString());
+                    setTargetInput(targetCGPA.toString());
                     setIsEditingTarget(true);
                   }}
                   className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
@@ -180,7 +196,7 @@ export default function Dashboard() {
             )}
           </div>
           <p className="text-sm text-slate-500 mt-2 tabular-nums">
-            {cgpa >= (profile?.targetCGPA || 4.5) ? 'You are hitting your target!' : `Need ${((profile?.targetCGPA || 4.5) - cgpa).toFixed(2)} more to reach target`}
+            {targetDelta <= 0 ? 'You are hitting your target!' : `Need ${targetDelta.toFixed(2)} more to reach target`}
           </p>
         </motion.div>
 
@@ -283,25 +299,32 @@ export default function Dashboard() {
           <div id="tour-trend" className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <h3 className="text-lg font-bold text-slate-900 mb-6 font-mono">GPA Trend</h3>
             <div className="h-72 w-full relative group">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dy={10} />
-                  <YAxis domain={[0, profile?.gradingScale || 5.0]} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dx={-10} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px' }}
-                    cursor={{ stroke: '#e2e8f0', strokeWidth: 2 }}
-                  />
-                  <Line 
-                    type="monotone" 
-                    dataKey="gpa" 
-                    stroke="#4f46e5" 
-                    strokeWidth={4}
-                    dot={{ r: 6, fill: '#4f46e5', strokeWidth: 2, stroke: '#fff' }}
-                    activeDot={{ r: 10, fill: '#4f46e5', stroke: '#fff', strokeWidth: 3 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              {chartData.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-sm text-slate-400">
+                  Add graded courses to view your semester GPA trend.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dy={10} />
+                    <YAxis domain={[0, gradingScale]} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dx={-10} />
+                    <Tooltip 
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px' }}
+                      cursor={{ stroke: '#e2e8f0', strokeWidth: 2 }}
+                      formatter={(value: number) => [value.toFixed(2), 'GPA']}
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="gpa" 
+                      stroke="#4f46e5" 
+                      strokeWidth={4}
+                      dot={{ r: 6, fill: '#4f46e5', strokeWidth: 2, stroke: '#fff' }}
+                      activeDot={{ r: 10, fill: '#4f46e5', stroke: '#fff', strokeWidth: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
 
@@ -312,8 +335,10 @@ export default function Dashboard() {
                 <RadarChart cx="50%" cy="50%" outerRadius="80%" data={categoryData}>
                   <PolarGrid stroke="#e2e8f0" />
                   <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 12 }} />
+                  <PolarRadiusAxis angle={90} domain={[0, gradingScale]} tick={false} axisLine={false} />
                   <Tooltip 
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                    formatter={(value: number) => [value.toFixed(2), 'Avg GPA']}
                   />
                   <Radar
                     name="GPA"

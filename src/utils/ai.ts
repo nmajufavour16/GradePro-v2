@@ -1,12 +1,20 @@
 import { generateAIContent } from './aiClient';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { getGradePoint, inferCourseCategory, CourseCategory } from './gpa';
 
-export async function generateCurriculum(institution: string, department: string, level: string, userId: string) {
+export async function generateCurriculum(
+  institution: string,
+  department: string,
+  level: string,
+  userId: string,
+  gradingScale: number = 5.0
+) {
   try {
     const prompt = `
       You are an academic curriculum assistant. Please generate a solid, realistic set of standard courses for a student in the ${department} department at ${institution} for ${level}.
       Generate courses for two semesters: "First Semester" and "Second Semester".
+      For each course, classify "category" as one of: "General", "Core", "Elective", or "Practical".
       
       Provide the response ONLY as a valid JSON array of two semester objects. Do not include markdown blocks or any other text.
       Schema:
@@ -14,13 +22,13 @@ export async function generateCurriculum(institution: string, department: string
         {
           "semesterName": "First Semester",
           "courses": [
-            { "code": "ABC 101", "title": "Introduction to XYZ", "units": 3 }
+            { "code": "ABC 101", "title": "Introduction to XYZ", "units": 3, "category": "Core" }
           ]
         },
         {
           "semesterName": "Second Semester",
           "courses": [
-            { "code": "ABC 102", "title": "Advanced XYZ", "units": 3 }
+            { "code": "ABC 102", "title": "Advanced XYZ", "units": 3, "category": "Core" }
           ]
         }
       ]
@@ -39,9 +47,13 @@ export async function generateCurriculum(institution: string, department: string
     
     if (!jsonText) return null;
 
-    const semestersInput: { semesterName: string, courses: { code: string, title: string, units: number }[] }[] = JSON.parse(jsonText);
+    const semestersInput: {
+      semesterName: string;
+      courses: { code: string; title: string; units: number; category?: CourseCategory }[];
+    }[] = JSON.parse(jsonText);
 
     const createdSemesters = [];
+    const defaultGradePoint = getGradePoint('A', gradingScale);
 
     for (const sem of semestersInput) {
       const semRef = await addDoc(collection(db, 'semesters'), {
@@ -52,15 +64,21 @@ export async function generateCurriculum(institution: string, department: string
       });
 
       for (const course of sem.courses) {
+        const rawUnits = Number(course.units);
+        const units = Number.isFinite(rawUnits) && rawUnits >= 0 ? Math.min(rawUnits, 10) : 3;
+        const code = (course.code || '').trim().toUpperCase();
+        const title = (course.title || '').trim();
+        const category = inferCourseCategory({ code, title, category: course.category });
+
         await addDoc(collection(db, 'courses'), {
           userId,
           semesterId: semRef.id,
-          code: course.code,
-          title: course.title,
-          units: course.units,
-          grade: 'A', // default
-          gradePoint: 5.0,
-          category: 'Core',
+          code,
+          title,
+          units,
+          grade: 'A',
+          gradePoint: defaultGradePoint,
+          category,
           createdAt: new Date().toISOString()
         });
       }
@@ -73,15 +91,24 @@ export async function generateCurriculum(institution: string, department: string
   }
 }
 
-export async function generateCoursesForSemester(institution: string, department: string, level: string, semesterName: string, userId: string, semesterId: string) {
+export async function generateCoursesForSemester(
+  institution: string,
+  department: string,
+  level: string,
+  semesterName: string,
+  userId: string,
+  semesterId: string,
+  gradingScale: number = 5.0
+) {
   try {
     const prompt = `
       You are an academic curriculum assistant. Please generate a solid, realistic set of standard courses for a student in the ${department} department at ${institution} for ${level}, specifically for the "${semesterName}".
+      For each course, classify "category" as one of: "General", "Core", "Elective", or "Practical".
       
       Provide the response ONLY as a valid JSON array of course objects. Do not include markdown blocks or any other text.
       Schema:
       [
-        { "code": "ABC 101", "title": "Introduction to XYZ", "units": 3 }
+        { "code": "ABC 101", "title": "Introduction to XYZ", "units": 3, "category": "Core" }
       ]
     `;
 
@@ -97,22 +124,30 @@ export async function generateCoursesForSemester(institution: string, department
     
     if (!jsonText) return null;
 
-    const coursesInput: { code: string, title: string, units: number }[] = JSON.parse(jsonText);
+    const coursesInput: { code: string; title: string; units: number; category?: CourseCategory }[] = JSON.parse(jsonText);
 
     const addedCourses = [];
+    const defaultGradePoint = getGradePoint('A', gradingScale);
+
     for (const course of coursesInput) {
+      const rawUnits = Number(course.units);
+      const units = Number.isFinite(rawUnits) && rawUnits >= 0 ? Math.min(rawUnits, 10) : 3;
+      const code = (course.code || '').trim().toUpperCase();
+      const title = (course.title || '').trim();
+      const category = inferCourseCategory({ code, title, category: course.category });
+
       const courseRef = await addDoc(collection(db, 'courses'), {
         userId,
         semesterId,
-        code: course.code,
-        title: course.title,
-        units: course.units,
-        grade: 'A', // default
-        gradePoint: 5.0,
-        category: 'Core',
+        code,
+        title,
+        units,
+        grade: 'A',
+        gradePoint: defaultGradePoint,
+        category,
         createdAt: new Date().toISOString()
       });
-      addedCourses.push({ id: courseRef.id, ...course });
+      addedCourses.push({ id: courseRef.id, code, title, units, category });
     }
     return addedCourses;
   } catch (error) {

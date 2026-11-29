@@ -22,6 +22,7 @@ export default function AIChat() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isHighThinking, setIsHighThinking] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -45,17 +46,17 @@ export default function AIChat() {
       
       setSessions(loadedSessions);
       
-      if (loadedSessions.length > 0 && !activeSessionId) {
-        setActiveSessionId(loadedSessions[0].id);
+      if (loadedSessions.length > 0) {
+        setActiveSessionId(prev => prev ?? loadedSessions[0].id);
       }
     });
 
     return () => unsubscribe();
-  }, [user, activeSessionId]);
+  }, [user]);
 
   // Load messages for active session
   useEffect(() => {
-    if (!activeSessionId) {
+    if (!activeSessionId || !user) {
       setMessages([]);
       return;
     }
@@ -79,7 +80,7 @@ export default function AIChat() {
     });
 
     return () => unsubscribe();
-  }, [activeSessionId]);
+  }, [activeSessionId, user]);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -124,8 +125,9 @@ export default function AIChat() {
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setErrorMsg(null);
       if (file.size > 5 * 1024 * 1024) {
-        alert('Image is too large. Please select an image under 5MB.');
+        setErrorMsg('Image is too large. Please select an image under 5MB.');
         e.target.value = '';
         return;
       }
@@ -164,7 +166,7 @@ export default function AIChat() {
           }
           
           if (resizedBase64.length > 900000) {
-             alert('Image is too complex/large to process safely. Please use a simpler image.');
+             setErrorMsg('Image is too complex or large to process safely. Please use a simpler image.');
              return;
           }
 
@@ -216,8 +218,9 @@ export default function AIChat() {
       await addDoc(collection(db, 'chatMessages'), messageData);
 
       // Prepare history for Gemini
-      const cgpa = calculateCGPA(semesters, courses);
-      const totalUnits = courses.reduce((acc, c) => acc + c.units, 0);
+      const gradingScale = profile?.gradingScale ?? 5.0;
+      const cgpa = calculateCGPA(semesters, courses, gradingScale);
+      const totalUnits = courses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
       
       const context = `
         You are GradePro AI, a comprehensive Study Assistant and academic tutor.
@@ -503,6 +506,19 @@ export default function AIChat() {
         {/* Input */}
         <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-white via-white/95 to-transparent pt-10 pb-6 px-4">
           <div className="max-w-3xl mx-auto">
+            {errorMsg && (
+              <div className="mb-3 flex items-center justify-between gap-3 bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-4 py-2.5 rounded-xl">
+                <span>{errorMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setErrorMsg(null)}
+                  className="text-red-500 hover:text-red-700 p-0.5"
+                  aria-label="Dismiss error"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             {/* Selected Image Preview attached right above the input */}
             <AnimatePresence>
               {selectedImage && (
