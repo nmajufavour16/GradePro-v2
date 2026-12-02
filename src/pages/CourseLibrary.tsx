@@ -6,7 +6,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import { handleFirestoreError } from '../utils/firebaseErrors';
 import { OperationType } from '../types';
-import { Search, Star, MessageSquare, Sparkles, BookOpen, ExternalLink, FileText, Trash2, X, PlusCircle, Edit2, Heart, MoreVertical, Loader2 } from 'lucide-react';
+import { Search, Star, MessageSquare, Sparkles, BookOpen, Users, ExternalLink, FileText, Trash2, X, PlusCircle, Edit2, Heart, MoreVertical, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import { CourseLibrarySkeleton } from '../components/Skeletons';
@@ -481,10 +481,10 @@ export default function CourseLibrary() {
       className="space-y-6 sm:space-y-8"
     >
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#4f46e5] via-[#4b32e5] to-[#4318d1] p-6 sm:p-8 text-white shadow-sm">
-        <BookOpen
+        <Users
           aria-hidden="true"
-          className="pointer-events-none select-none absolute -right-6 -bottom-10 h-56 w-56 text-white/10"
-          strokeWidth={1.75}
+          className="pointer-events-none select-none absolute -right-2 -bottom-6 h-52 w-52 text-white/10"
+          strokeWidth={2.2}
         />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="max-w-xl">
