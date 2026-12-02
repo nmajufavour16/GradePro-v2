@@ -6,7 +6,8 @@ import { useData } from '../contexts/DataContext';
 import { calculateCGPA } from '../utils/gpa';
 import { generateAIContent } from '../utils/aiClient';
 import ReactMarkdown from 'react-markdown';
-import { MessageCircle, Send, Loader2, Sparkles, Plus, X, ChevronLeft, ChevronRight, History, Trash2 } from 'lucide-react';
+import { MessageCircle, Send, Loader2, Plus, X, ChevronLeft, ChevronRight, History, Trash2 } from 'lucide-react';
+import { AISparklesIcon } from './AISparklesIcon';
 import { ChatSession, ChatMessage } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLocation } from 'react-router-dom';
@@ -274,7 +275,7 @@ export default function FloatingAIChat() {
             {/* Header */}
             <div className="p-3.5 sm:p-4 bg-indigo-600 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2">
-                <Sparkles className="h-5 w-5" />
+                <AISparklesIcon className="h-5 w-5" />
                 <span className="font-bold text-sm sm:text-base">GradePro AI</span>
               </div>
               <div className="flex items-center space-x-1 sm:space-x-2">
@@ -390,8 +391,8 @@ export default function FloatingAIChat() {
                 <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
                   {messages.length === 0 && !isLoading ? (
                     <div className="h-full flex flex-col items-center justify-center text-center space-y-4 py-10">
-                      <div className="h-12 w-12 bg-indigo-50 rounded-full flex items-center justify-center">
-                        <Sparkles className="h-6 w-6 text-indigo-600" />
+                      <div className="h-12 w-12 bg-indigo-50 border border-indigo-100 rounded-2xl flex items-center justify-center">
+                        <AISparklesIcon className="h-6 w-6 text-indigo-600" />
                       </div>
                       <div>
                         <h3 className="text-sm font-bold text-slate-900">How can I help you?</h3>
@@ -467,7 +468,7 @@ export default function FloatingAIChat() {
           ${isOpen ? 'bg-white text-indigo-600 border border-slate-200' : 'bg-indigo-600 text-white'}
         `}
       >
-        {isOpen ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <Sparkles className="h-5 w-5 sm:h-6 sm:w-6" />}
+        {isOpen ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <AISparklesIcon className="h-5 w-5 sm:h-6 sm:w-6" />}
       </motion.button>
     </div>
   );

@@ -8,7 +8,6 @@ import {
   Menu,
   X,
   FileText,
-  Sparkles,
   ShieldCheck,
   Settings as SettingsIcon,
   Library,
@@ -17,6 +16,7 @@ import {
 import FloatingAIChat from './FloatingAIChat';
 import UserTour from './UserTour';
 import { GradeProLogo } from './GradeProLogo';
+import { AISparklesIcon } from './AISparklesIcon';
 import InstallPrompt from './InstallPrompt';
 import { collection, query, where, onSnapshot, updateDoc, doc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -36,7 +36,7 @@ export default function Layout() {
     { name: 'Semesters', href: '/semesters', icon: BookOpen },
     { name: 'Report', href: '/report', icon: FileText },
     { name: 'Library', href: '/library', icon: Library },
-    { name: 'GradePro AI', href: '/ai-chat', icon: Sparkles },
+    { name: 'GradePro AI', href: '/ai-chat', icon: AISparklesIcon },
     ...(profile?.role === 'admin' ? [{ name: 'Admin', href: '/admin', icon: ShieldCheck }] : []),
   ];
 
@@ -295,7 +295,7 @@ export default function Layout() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-y-auto print:overflow-visible relative">
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto print:overflow-visible relative">
         <div
           className={`mx-auto print:p-0 print:max-w-none ${
             location.pathname === '/ai-chat' ? 'h-full p-0 max-w-none' : 'min-h-full p-3 sm:p-6 md:p-8 max-w-7xl'

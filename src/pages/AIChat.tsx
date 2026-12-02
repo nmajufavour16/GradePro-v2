@@ -1,12 +1,41 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { collection, query, where, onSnapshot, addDoc, doc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  where,
+  onSnapshot,
+  addDoc,
+  doc,
+  getDocs,
+  updateDoc,
+  deleteDoc,
+} from 'firebase/firestore';
 import { db } from '@/src/firebase';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useData } from '@/src/contexts/DataContext';
 import { calculateCGPA } from '@/src/utils/gpa';
 import { generateAIContent } from '@/src/utils/aiClient';
 import ReactMarkdown from 'react-markdown';
-import { MessageCircle, Send, Loader2, Sparkles, Plus, Trash2, X, Menu, ChevronLeft, ChevronRight, Image as ImageIcon, Brain } from 'lucide-react';
+import {
+  MessageSquare,
+  ArrowUp,
+  Loader2,
+  Plus,
+  Trash2,
+  X,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Image as ImageIcon,
+  Brain,
+  Copy,
+  Check,
+  BookOpen,
+  Calendar,
+  HelpCircle,
+  Target,
+} from 'lucide-react';
+import { AISparklesIcon } from '@/src/components/AISparklesIcon';
 import { ChatSession, ChatMessage } from '@/src/types';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -18,35 +47,36 @@ export default function AIChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isHighThinking, setIsHighThinking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!user) return;
-    const q = query(
-      collection(db, 'chatSessions'),
-      where('userId', '==', user.uid)
-    );
+    const q = query(collection(db, 'chatSessions'), where('userId', '==', user.uid));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loadedSessions = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+      const loadedSessions = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
       })) as ChatSession[];
 
-      loadedSessions.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      loadedSessions.sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
 
       setSessions(loadedSessions);
-
-      if (loadedSessions.length > 0) {
-        setActiveSessionId(prev => prev ?? loadedSessions[0].id);
-      }
+      setActiveSessionId((prev) => {
+        if (prev && loadedSessions.some((s) => s.id === prev)) return prev;
+        return loadedSessions.length > 0 ? loadedSessions[0].id : null;
+      });
     });
 
     return () => unsubscribe();
@@ -65,12 +95,14 @@ export default function AIChat() {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loadedMessages = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+      const loadedMessages = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
       })) as ChatMessage[];
 
-      loadedMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      loadedMessages.sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
 
       setMessages(loadedMessages);
     });
@@ -82,20 +114,32 @@ export default function AIChat() {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages]);
+  }, [messages, isLoading]);
+
+  // Auto-resize composer textarea cleanly up to max height
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
 
   const createNewSession = async () => {
     if (!user) return;
+    setErrorMsg(null);
     try {
       const docRef = await addDoc(collection(db, 'chatSessions'), {
         userId: user.uid,
         title: 'New Chat',
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       });
       setActiveSessionId(docRef.id);
+      setIsMobileSidebarOpen(false);
+      textareaRef.current?.focus();
     } catch (error) {
-      console.error("Error creating session", error);
+      console.error('Error creating session', error);
+      setErrorMsg('Could not start a new chat. Please try again.');
     }
   };
 
@@ -106,102 +150,120 @@ export default function AIChat() {
 
       const q = query(collection(db, 'chatMessages'), where('chatId', '==', sessionId));
       const snapshot = await getDocs(q);
-      const deletePromises = snapshot.docs.map(messageDoc => deleteDoc(doc(db, 'chatMessages', messageDoc.id)));
-      await Promise.all(deletePromises);
+      await Promise.all(
+        snapshot.docs.map((messageDoc) => deleteDoc(doc(db, 'chatMessages', messageDoc.id)))
+      );
 
       if (activeSessionId === sessionId) {
-        const remainingSessions = sessions.filter(s => s.id !== sessionId);
+        const remainingSessions = sessions.filter((s) => s.id !== sessionId);
         setActiveSessionId(remainingSessions.length > 0 ? remainingSessions[0].id : null);
       }
     } catch (error) {
-      console.error("Error deleting session:", error);
+      console.error('Error deleting session:', error);
     }
   };
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setErrorMsg(null);
-      if (file.size > 5 * 1024 * 1024) {
-        setErrorMsg('Image is too large. Please select an image under 5MB.');
-        e.target.value = '';
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const MAX_SIZE = 800;
+    if (!file) return;
+    setErrorMsg(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Image is too large. Please select an image under 5MB.');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const MAX_SIZE = 800;
 
-          if (width > height) {
-            if (width > MAX_SIZE) {
-              height *= MAX_SIZE / width;
-              width = MAX_SIZE;
-            }
-          } else {
-            if (height > MAX_SIZE) {
-              width *= MAX_SIZE / height;
-              height = MAX_SIZE;
-            }
+        if (width > height) {
+          if (width > MAX_SIZE) {
+            height *= MAX_SIZE / width;
+            width = MAX_SIZE;
           }
+        } else if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
 
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0, width, height);
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
 
-          let resizedBase64 = canvas.toDataURL('image/jpeg', 0.7);
-          if (resizedBase64.length > 700000) {
-            resizedBase64 = canvas.toDataURL('image/jpeg', 0.4);
-          }
+        let resizedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+        if (resizedBase64.length > 700000) {
+          resizedBase64 = canvas.toDataURL('image/jpeg', 0.4);
+        }
 
-          if (resizedBase64.length > 900000) {
-            setErrorMsg('Image is too complex or large to process safely. Please use a simpler image.');
-            return;
-          }
+        if (resizedBase64.length > 900000) {
+          setErrorMsg('Image is too complex or large to process safely. Please use a simpler image.');
+          return;
+        }
 
-          setSelectedImage(resizedBase64);
-        };
-        img.src = reader.result as string;
+        setSelectedImage(resizedBase64);
       };
-      reader.readAsDataURL(file);
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMessageId(id);
+      setTimeout(() => {
+        setCopiedMessageId((prev) => (prev === id ? null : prev));
+      }, 2000);
+    } catch {
+      // Clipboard fallback ignored cleanly
     }
   };
 
-  const handleSend = async () => {
-    if ((!input.trim() && !selectedImage) || isLoading || !user) return;
+  const sendMessage = async (overridePrompt?: string) => {
+    const rawText = typeof overridePrompt === 'string' ? overridePrompt : input;
+    const userMessage = rawText.trim();
+    const currentImage = typeof overridePrompt === 'string' ? null : selectedImage;
+
+    if ((!userMessage && !currentImage) || isLoading || !user) return;
 
     let currentSessionId = activeSessionId;
-    const userMessage = input.trim();
-    const currentImage = selectedImage;
     const currentThinking = isHighThinking;
 
-    setInput('');
-    setSelectedImage(null);
+    if (typeof overridePrompt !== 'string') {
+      setInput('');
+      setSelectedImage(null);
+    }
+    setErrorMsg(null);
     setIsLoading(true);
 
     try {
       if (!currentSessionId) {
         const docRef = await addDoc(collection(db, 'chatSessions'), {
           userId: user.uid,
-          title: userMessage ? (userMessage.substring(0, 30) + (userMessage.length > 30 ? '...' : '')) : 'Image Analysis',
+          title: userMessage
+            ? userMessage.substring(0, 32) + (userMessage.length > 32 ? '...' : '')
+            : 'Image Analysis',
           createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         });
         currentSessionId = docRef.id;
         setActiveSessionId(currentSessionId);
       }
 
-      const messageData: any = {
+      const messageData: Record<string, any> = {
         chatId: currentSessionId,
         userId: user.uid,
         role: 'user',
-        content: userMessage || (currentImage ? 'Analyzed an image' : ''),
+        content: userMessage || (currentImage ? 'Analyze this image' : ''),
         isThinking: currentThinking,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
       if (currentImage) {
         messageData.imageUrl = currentImage;
@@ -233,9 +295,9 @@ export default function AIChat() {
         Total Units: ${totalUnits}
       `;
 
-      const historyContents = messages.map(m => ({
+      const historyContents = messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }]
+        parts: [{ text: m.content }],
       }));
 
       const currentParts: any[] = [];
@@ -248,14 +310,14 @@ export default function AIChat() {
         currentParts.push({
           inlineData: {
             data: base64Data,
-            mimeType: mimeType
-          }
+            mimeType,
+          },
         });
       }
 
       historyContents.push({
         role: 'user',
-        parts: currentParts
+        parts: currentParts,
       });
 
       const response = await generateAIContent({
@@ -271,249 +333,401 @@ export default function AIChat() {
         userId: user.uid,
         role: 'assistant',
         content: aiResponse,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       });
 
-      const session = sessions.find(s => s.id === currentSessionId);
+      const session = sessions.find((s) => s.id === currentSessionId);
       if (session && (session.title === 'New Chat' || messages.length === 0)) {
         const titleResponse = await generateAIContent({
-          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.` }] }],
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.`,
+                },
+              ],
+            },
+          ],
           thinkingLevel: 'LOW',
         });
-        const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || (userMessage ? userMessage.substring(0, 30) : 'Image Analysis');
+        const newTitle =
+          titleResponse.text?.trim().replace(/^"|"$/g, '') ||
+          (userMessage ? userMessage.substring(0, 32) : 'Image Analysis');
         await updateDoc(doc(db, 'chatSessions', currentSessionId), {
           title: newTitle,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         });
       } else {
         await updateDoc(doc(db, 'chatSessions', currentSessionId), {
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
         });
       }
-
     } catch (error) {
       console.error('AI Error:', error);
+      const errText = error instanceof Error ? error.message : String(error);
       if (currentSessionId) {
         await addDoc(collection(db, 'chatMessages'), {
           chatId: currentSessionId,
           userId: user.uid,
           role: 'assistant',
-          content: `Sorry, I encountered an error. If you attached an image, it might be too large or not in a supported format. Please try again with a smaller image or just text. Error details: ${error instanceof Error ? error.message : String(error)}`,
-          createdAt: new Date().toISOString()
+          content: `I ran into a problem generating that response. ${errText}`,
+          createdAt: new Date().toISOString(),
         });
+      } else {
+        setErrorMsg(errText);
       }
     } finally {
       setIsLoading(false);
     }
   };
 
+  const activeSession = sessions.find((s) => s.id === activeSessionId);
+  const firstName = profile?.displayName?.trim().split(/\s+/)[0] || '';
+  const sampleCourse = courses.length > 0 ? courses[courses.length - 1]?.code : '';
+  const departmentLabel = profile?.department || 'my coursework';
+  const targetCgpaLabel = (profile?.targetCGPA ?? 4.5).toFixed(2);
+
+  const starterPrompts = [
+    {
+      icon: BookOpen,
+      title: 'Break down a tough concept',
+      subtitle: sampleCourse ? `Step-by-step explanation for ${sampleCourse}` : `Clear intuition in ${departmentLabel}`,
+      prompt: sampleCourse
+        ? `Explain the core foundational concepts of ${sampleCourse} with clear examples and common exam pitfalls.`
+        : `Help me understand a core topic in ${departmentLabel}. Walk through the intuition step by step, then give me a worked example.`,
+    },
+    {
+      icon: HelpCircle,
+      title: 'Quiz me with practice questions',
+      subtitle: 'Active recall with instant feedback',
+      prompt: sampleCourse
+        ? `Give me 5 progressive practice questions on ${sampleCourse} (from easy to exam-level) and wait for my answers or walk through solutions.`
+        : `Create a 5-question active recall quiz for a ${profile?.level || 'university'} ${departmentLabel} student and include detailed explanations.`,
+    },
+    {
+      icon: Calendar,
+      title: 'Build a focused study plan',
+      subtitle: 'Weekly breakdown for upcoming exams',
+      prompt: `Build a practical 7-day study schedule tailored for a ${profile?.level || ''} ${departmentLabel} student balancing multiple courses and revision.`,
+    },
+    {
+      icon: Target,
+      title: 'Plan my CGPA strategy',
+      subtitle: `Map the grades needed for ${targetCgpaLabel}`,
+      prompt: `Looking at my current academic record, what GPA strategy and unit focus do I need this semester to stay on track for a ${targetCgpaLabel} CGPA?`,
+    },
+  ];
+
+  const formatSessionDate = (isoString: string) => {
+    const date = new Date(isoString);
+    const now = new Date();
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  };
+
   return (
-    <div className="h-[calc(100dvh-6.25rem)] md:h-[calc(100dvh-4rem)] flex flex-col md:flex-row bg-white rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
-      {/* Sidebar - Chat History */}
-      <div
-        className={`fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-xs transition-opacity md:hidden ${
-          isSidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-        onClick={() => setIsSidebarOpen(false)}
-      />
+    <div className="h-full w-full flex bg-white relative overflow-hidden">
+      {/* Mobile History Drawer Backdrop */}
+      {isMobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px] md:hidden"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-      <div
-        className={`absolute inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transform transition-all duration-300 ease-in-out md:relative md:translate-x-0 ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } ${isSidebarCollapsed ? 'md:w-16' : 'md:w-64 w-64'}`}
+      {/* History Sidebar */}
+      <aside
+        className={`
+          fixed inset-y-0 left-0 z-50 w-72 max-w-[82vw] bg-slate-50/80 border-r border-slate-200 flex flex-col
+          transition-all duration-200 ease-out md:relative md:translate-x-0 shrink-0
+          ${isMobileSidebarOpen ? 'translate-x-0 shadow-2xl bg-white' : '-translate-x-full'}
+          ${isDesktopSidebarOpen ? 'md:w-72' : 'md:w-0 md:border-r-0 md:overflow-hidden'}
+        `}
       >
-        <div className="h-full flex flex-col relative">
-          {/* Collapse Toggle Button (Desktop) */}
+        <div className="p-4 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
           <button
-            onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-            className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 bg-white border border-slate-200 rounded-full p-1 text-slate-400 hover:text-slate-700 shadow-sm z-10 hover:scale-110 transition-transform"
-            aria-label={isSidebarCollapsed ? 'Expand history' : 'Collapse history'}
+            type="button"
+            onClick={createNewSession}
+            className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
           >
-            {isSidebarCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronLeft className="h-3 w-3" />}
+            <Plus className="h-4 w-4 shrink-0" />
+            <span>New Chat</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            className="md:hidden p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 rounded-lg transition-colors"
+            aria-label="Close chat history"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
 
-          <div className={`p-4 flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
-            {!isSidebarCollapsed && <h3 className="font-semibold text-slate-800 text-sm tracking-wide">Recent</h3>}
-            <div className="flex items-center gap-1">
-              {!isSidebarCollapsed && (
-                <button
-                  onClick={() => {
-                    createNewSession();
-                    setIsSidebarOpen(false);
-                  }}
-                  className="p-1 text-slate-400 hover:text-indigo-600 transition-colors"
-                  title="New Chat"
-                >
-                  <Plus className="h-5 w-5" />
-                </button>
-              )}
-              <button onClick={() => setIsSidebarOpen(false)} className="md:hidden p-1 text-slate-400 hover:text-slate-600">
-                <X className="h-4 w-4" />
-              </button>
+        <div className="px-4 pt-4 pb-2 shrink-0">
+          <p className="text-xs font-semibold text-slate-400 tracking-wide">Recent Conversations</p>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-1 custom-scrollbar">
+          {sessions.length === 0 ? (
+            <div className="px-3 py-8 text-center">
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Your study threads will appear here once you start a conversation.
+              </p>
             </div>
-            {isSidebarCollapsed && (
-              <button
-                onClick={() => {
-                  createNewSession();
-                  setIsSidebarOpen(false);
-                }}
-                className="text-slate-400 hover:text-indigo-600 transition-colors mt-2"
-                title="New Chat"
-              >
-                <Plus className="h-5 w-5" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-2 space-y-0.5 mt-1">
-            {sessions.map(session => (
-              <div key={session.id} className="relative group">
-                <button
-                  onClick={() => {
-                    setActiveSessionId(session.id);
-                    setIsSidebarOpen(false);
-                  }}
-                  title={isSidebarCollapsed ? session.title : ''}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-all flex items-center pr-8 ${
-                    isSidebarCollapsed ? 'justify-center pr-3' : 'space-x-3'
-                  } ${
-                    activeSessionId === session.id
-                      ? 'bg-indigo-50 text-indigo-700 font-medium'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  <MessageCircle
-                    className={`h-4 w-4 shrink-0 transition-colors ${
-                      activeSessionId === session.id ? 'text-indigo-600' : 'text-slate-400'
-                    }`}
-                  />
-                  {!isSidebarCollapsed && <span className="truncate">{session.title}</span>}
-                </button>
-                {!isSidebarCollapsed && (
+          ) : (
+            sessions.map((session) => {
+              const isActive = activeSessionId === session.id;
+              return (
+                <div key={session.id} className="relative group">
                   <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSessionId(session.id);
+                      setIsMobileSidebarOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 pr-9 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer ${
+                      isActive
+                        ? 'bg-white border border-slate-200 text-slate-900 shadow-2xs'
+                        : 'border border-transparent text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
+                    }`}
+                  >
+                    <MessageSquare
+                      className={`h-4 w-4 shrink-0 mt-0.5 ${
+                        isActive ? 'text-indigo-600' : 'text-slate-400'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm truncate ${isActive ? 'font-semibold' : 'font-medium'}`}>
+                        {session.title}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                        {formatSessionDate(session.updatedAt)}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
                     onClick={(e) => deleteSession(e, session.id)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all"
-                    title="Delete Chat"
+                    className="absolute right-2 top-3 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                    title="Delete chat"
+                    aria-label={`Delete ${session.title}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              );
+            })
+          )}
         </div>
-      </div>
+      </aside>
 
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col h-full min-w-0 relative">
-        {/* Header */}
-        <div className="pt-4 sm:pt-5 pb-3 px-4 sm:px-6 lg:px-10 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2.5 sm:space-x-3">
+      {/* Main Chat Workspace */}
+      <div className="flex-1 flex flex-col h-full min-w-0 bg-white">
+        {/* Top Bar */}
+        <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-slate-200/80 flex items-center justify-between gap-4 shrink-0 bg-white">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
-              onClick={() => setIsSidebarOpen(true)}
-              className="md:hidden p-2 -ml-1 text-slate-500 hover:text-slate-800 transition-colors rounded-lg hover:bg-slate-100"
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="md:hidden p-2 -ml-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
               aria-label="Open chat history"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h2 className="font-semibold text-slate-900 tracking-tight text-base sm:text-lg flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-indigo-600" />
-              GradePro AI
-            </h2>
-          </div>
-          <div className="flex items-center space-x-2">
+
             <button
-              onClick={() => {
-                createNewSession();
-                setIsSidebarOpen(false);
-              }}
-              className="p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition-all rounded-lg"
-              title="New Chat"
+              type="button"
+              onClick={() => setIsDesktopSidebarOpen((prev) => !prev)}
+              className="hidden md:inline-flex p-2 -ml-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              aria-label={isDesktopSidebarOpen ? 'Hide chat history' : 'Show chat history'}
+              title={isDesktopSidebarOpen ? 'Hide chat history' : 'Show chat history'}
             >
-              <Plus className="h-5 w-5" />
+              {isDesktopSidebarOpen ? (
+                <PanelLeftClose className="h-5 w-5" />
+              ) : (
+                <PanelLeftOpen className="h-5 w-5" />
+              )}
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <AISparklesIcon className="h-4 w-4" />
+              </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="font-semibold text-slate-900 text-sm sm:text-base whitespace-nowrap shrink-0">
+                  GradePro AI
+                </h1>
+                {activeSession && activeSession.title !== 'New Chat' && (
+                  <>
+                    <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="text-sm text-slate-500 truncate hidden sm:inline max-w-[240px] lg:max-w-[360px]">
+                      {activeSession.title}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={createNewSession}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Chat</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 lg:px-10 pb-36">
-          <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8 pt-4">
+        {/* Scrollable Message Thread */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-10 py-6 custom-scrollbar">
+          <div className="max-w-3xl mx-auto">
             {messages.length === 0 && !isLoading ? (
-              <div className="min-h-[45vh] flex flex-col items-center justify-center text-center space-y-5 px-4">
-                <div className="h-16 w-16 sm:h-20 sm:w-20 bg-gradient-to-br from-indigo-50 to-white border border-indigo-100 rounded-2xl flex items-center justify-center shadow-sm">
-                  <Sparkles className="h-8 w-8 sm:h-10 sm:w-10 text-indigo-600" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">How can I help you?</h3>
-                  <p className="text-slate-500 text-xs sm:text-sm max-w-[280px] mx-auto leading-relaxed">
-                    I'm ready to assist with assignments, study plans, or any academic topics.
-                  </p>
+              <div className="min-h-[55vh] flex flex-col items-center justify-center py-6">
+                <div className="w-full max-w-2xl space-y-8">
+                  <div className="text-center space-y-3">
+                    <div className="h-14 w-14 mx-auto rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                      <AISparklesIcon className="h-7 w-7" />
+                    </div>
+                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                      {firstName ? `Ready to study, ${firstName}?` : 'What are we studying today?'}
+                    </h2>
+                    <p className="text-sm sm:text-base text-slate-500 max-w-md mx-auto leading-relaxed">
+                      Ask about coursework, upload lecture notes or problem sets, or plan your path to a stronger semester.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {starterPrompts.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.title}
+                          type="button"
+                          onClick={() => sendMessage(item.prompt)}
+                          className="group text-left p-4 rounded-2xl bg-slate-50/70 hover:bg-indigo-50/60 border border-slate-200 hover:border-indigo-200 transition-all cursor-pointer flex items-start gap-3"
+                        >
+                          <div className="p-2 rounded-xl bg-white border border-slate-200/80 text-indigo-600 group-hover:border-indigo-200 shrink-0 mt-0.5 transition-colors">
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ) : (
-              messages.map((msg) => (
-                <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  {msg.role === 'assistant' && (
-                    <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0 mr-2.5 sm:mr-4 mt-1">
-                      <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-indigo-600" />
+              <div className="space-y-6 sm:space-y-7 pb-4">
+                {messages.map((msg) => {
+                  const isUser = msg.role === 'user';
+                  const isCopied = copiedMessageId === msg.id;
+
+                  if (isUser) {
+                    return (
+                      <div key={msg.id} className="flex justify-end">
+                        <div className="max-w-[85%] sm:max-w-[75%] space-y-2">
+                          {msg.imageUrl && (
+                            <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 ml-auto w-fit">
+                              <img
+                                src={msg.imageUrl}
+                                alt="Uploaded attachment"
+                                className="max-h-60 w-auto object-contain"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                          )}
+                          <div className="bg-indigo-600 text-white px-4 sm:px-5 py-3 rounded-2xl rounded-tr-sm text-sm sm:text-[15px] leading-relaxed shadow-2xs break-words whitespace-pre-wrap">
+                            {msg.content}
+                            {msg.isThinking && (
+                              <div className="mt-1.5 pt-1.5 border-t border-white/15 text-[11px] text-indigo-100 flex items-center gap-1.5">
+                                <Brain className="h-3.5 w-3.5" />
+                                <span>Deep Think</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={msg.id} className="flex items-start gap-3 sm:gap-4 group">
+                      <div className="h-8 w-8 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <AISparklesIcon className="h-4 w-4" />
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="prose prose-slate prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-headings:font-semibold prose-headings:text-slate-900 prose-pre:bg-slate-900 prose-pre:text-slate-100 prose-pre:rounded-xl prose-code:text-indigo-700 prose-code:bg-indigo-50/70 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
+                          <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        </div>
+                        <div className="flex items-center gap-2 pt-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage(msg.id, msg.content)}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            aria-label="Copy response"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <span className="text-emerald-600">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  <div
-                    className={`max-w-[88%] sm:max-w-[78%] rounded-2xl text-sm sm:text-[15px] leading-relaxed ${
-                      msg.role === 'user'
-                        ? 'bg-slate-100 text-slate-900 px-4 sm:px-5 py-3 sm:py-3.5 rounded-tr-sm font-medium'
-                        : 'text-slate-800 min-w-0'
-                    }`}
-                  >
-                    {msg.imageUrl && (
-                      <div className="mb-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                        <img src={msg.imageUrl} alt="Uploaded content" className="max-h-60 w-auto object-contain" referrerPolicy="no-referrer" />
-                      </div>
-                    )}
-                    {msg.role === 'assistant' ? (
-                      <div className="prose prose-slate prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-pre:bg-slate-50 prose-pre:border prose-pre:border-slate-200 prose-pre:text-slate-800 prose-headings:font-semibold prose-a:text-indigo-600 hover:prose-a:text-indigo-500">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1.5 break-words">
-                        {msg.content}
-                        {msg.isThinking && (
-                          <span className="text-[10px] opacity-60 flex items-center gap-1 font-normal tracking-wide uppercase">
-                            <Brain className="h-3 w-3" /> High Thinking
-                          </span>
-                        )}
-                      </div>
-                    )}
+                  );
+                })}
+
+                {isLoading && (
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="h-8 w-8 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                      <AISparklesIcon className="h-4 w-4 animate-pulse" />
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                      <span>{isHighThinking ? 'Reasoning deeply...' : 'Thinking...'}</span>
+                    </div>
                   </div>
-                </div>
-              ))
-            )}
-            {isLoading && (
-              <div className="flex justify-start items-center">
-                <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0 mr-3 sm:mr-4">
-                  <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-indigo-600 opacity-60" />
-                </div>
-                <div className="flex space-x-1.5 pt-1">
-                  <div className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
+                )}
+                <div ref={messagesEndRef} />
               </div>
             )}
-            <div ref={messagesEndRef} className="h-4" />
           </div>
         </div>
 
-        {/* Input */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-white via-white/95 to-transparent pt-6 pb-3 sm:pb-5 px-3 sm:px-4">
+        {/* Docked Composer */}
+        <div className="shrink-0 bg-white border-t border-slate-100 px-3.5 sm:px-6 lg:px-10 pt-3 pb-3.5 sm:pb-5">
           <div className="max-w-3xl mx-auto">
             {errorMsg && (
-              <div className="mb-3 flex items-center justify-between gap-3 bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-4 py-2.5 rounded-xl">
+              <div className="mb-3 flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium px-4 py-2.5 rounded-xl">
                 <span>{errorMsg}</span>
                 <button
                   type="button"
                   onClick={() => setErrorMsg(null)}
-                  className="text-red-500 hover:text-red-700 p-0.5"
+                  className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"
                   aria-label="Dismiss error"
                 >
                   <X className="h-4 w-4" />
@@ -524,19 +738,25 @@ export default function AIChat() {
             <AnimatePresence>
               {selectedImage && (
                 <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  className="mb-3 flex items-center gap-3 bg-white border border-slate-200 rounded-xl p-2 w-fit shadow-sm"
+                  exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                  className="mb-3 flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2 w-fit"
                 >
-                  <div className="relative h-12 w-12 sm:h-14 sm:w-14 rounded-md overflow-hidden bg-slate-50">
-                    <img src={selectedImage} alt="Preview" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+                  <div className="relative h-12 w-12 rounded-lg overflow-hidden bg-white border border-slate-200">
+                    <img
+                      src={selectedImage}
+                      alt="Selected preview"
+                      className="h-full w-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
                   </div>
                   <div className="pr-2">
                     <p className="text-xs font-medium text-slate-700">Image attached</p>
                     <button
+                      type="button"
                       onClick={() => setSelectedImage(null)}
-                      className="text-[10px] text-red-500 hover:text-red-700 font-medium uppercase tracking-wider"
+                      className="text-xs text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
                     >
                       Remove
                     </button>
@@ -545,18 +765,24 @@ export default function AIChat() {
               )}
             </AnimatePresence>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl shadow-sm flex flex-col focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100 focus-within:bg-white transition-all duration-200">
-              <input
-                type="text"
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl flex flex-col focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/15 focus-within:bg-white transition-all duration-150">
+              <textarea
+                ref={textareaRef}
+                rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder="Ask me anything..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="Ask a question, paste notes, or upload a problem..."
                 disabled={isLoading}
-                className="w-full px-4 sm:px-5 py-3 sm:py-3.5 bg-transparent text-slate-900 placeholder-slate-400 outline-none disabled:opacity-50 text-sm sm:text-[15px]"
+                className="w-full resize-none px-4 sm:px-5 pt-3.5 pb-2 bg-transparent text-slate-900 placeholder-slate-400 outline-none disabled:opacity-50 text-sm sm:text-[15px] leading-relaxed max-h-40 custom-scrollbar"
               />
-              <div className="flex items-center justify-between px-2.5 sm:px-3 pb-2.5 sm:pb-3">
-                <div className="flex items-center gap-1">
+              <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+                <div className="flex items-center gap-1.5">
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -565,41 +791,53 @@ export default function AIChat() {
                     className="hidden"
                   />
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 rounded-full transition-colors"
-                    title="Attach Image"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+                    title="Attach image"
+                    aria-label="Attach image"
                   >
-                    <ImageIcon className="h-5 w-5" strokeWidth={1.5} />
+                    <ImageIcon className="h-4 w-4" />
+                    <span className="hidden sm:inline">Attach</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => setIsHighThinking(!isHighThinking)}
-                    className={`p-2 rounded-full transition-colors flex items-center gap-2 ${
+                    aria-pressed={isHighThinking}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-xl border transition-colors cursor-pointer ${
                       isHighThinking
-                        ? 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100'
-                        : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200/60'
+                        ? 'text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100/80'
+                        : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-slate-200/60'
                     }`}
-                    title="High Thinking"
+                    title="Toggle deeper reasoning for complex problems"
                   >
-                    <Brain className={`h-5 w-5 ${isHighThinking ? 'animate-pulse' : ''}`} strokeWidth={1.5} />
+                    <Brain className="h-4 w-4" />
+                    <span>Deep Think</span>
                   </button>
                 </div>
 
                 <button
-                  onClick={handleSend}
+                  type="button"
+                  onClick={() => sendMessage()}
                   disabled={(!input.trim() && !selectedImage) || isLoading}
-                  className={`p-2 rounded-full transition-all ${
+                  aria-label="Send message"
+                  className={`h-9 w-9 rounded-xl flex items-center justify-center transition-all shrink-0 ${
                     (!input.trim() && !selectedImage) || isLoading
-                      ? 'bg-slate-200 text-slate-400'
-                      : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm active:scale-95'
+                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-2xs active:scale-95 cursor-pointer'
                   }`}
                 >
-                  {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 ml-0.5" />}
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowUp className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </div>
-            <div className="text-center mt-2">
-              <p className="text-[11px] text-slate-400">GradePro AI can make mistakes. Consider verifying important information.</p>
-            </div>
+            <p className="text-center mt-2 text-[11px] text-slate-400">
+              GradePro AI can make mistakes. Consider verifying important academic information.
+            </p>
           </div>
         </div>
       </div>

@@ -480,22 +480,22 @@ export default function CourseLibrary() {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6 sm:space-y-8"
     >
-      <div className="bg-white border border-slate-200 p-5 sm:p-7 rounded-2xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="flex items-start gap-3.5 max-w-xl">
-            <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl shrink-0 mt-0.5">
-              <BookOpen className="h-5 w-5 text-indigo-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Course Library</h1>
-              <p className="text-slate-500 text-sm sm:text-base mt-1 leading-relaxed">
-                Explore courses, read peer reviews, and access community-contributed study materials.
-              </p>
-            </div>
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#4f46e5] via-[#4b32e5] to-[#4318d1] p-6 sm:p-8 text-white shadow-sm">
+        <BookOpen
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute -right-6 -bottom-10 h-56 w-56 text-white/10"
+          strokeWidth={1.75}
+        />
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="max-w-xl">
+            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">GradePro Library</h1>
+            <p className="text-indigo-100/95 text-sm sm:text-base mt-2 leading-relaxed">
+              The ultimate collaborative hub. Explore courses, read community reviews, and find study materials contributed by your peers.
+            </p>
           </div>
           <button
             onClick={() => setIsAddingCourse(true)}
-            className="w-full md:w-auto justify-center inline-flex items-center px-4 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0"
+            className="w-full md:w-auto justify-center inline-flex items-center px-5 py-3 bg-white text-indigo-600 text-sm font-semibold rounded-2xl shadow-sm hover:bg-indigo-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <PlusCircle className="h-4 w-4 mr-2" />
             Contribute Course
