@@ -8,7 +8,7 @@ interface PageLoaderProps {
 
 export default function PageLoader({
   fullScreen = false,
-  label = 'Loading GradePro...',
+  label = '',
 }: PageLoaderProps) {
   const prefersReducedMotion = useReducedMotion();
 

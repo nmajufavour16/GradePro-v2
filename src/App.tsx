@@ -23,7 +23,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   
   if (loading) {
-    return <PageLoader fullScreen label="Preparing your workspace..." />;
+    return <PageLoader fullScreen />;
   }
   
   if (!user) {

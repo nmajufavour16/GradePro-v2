@@ -239,14 +239,14 @@ export default function SemesterDetail() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-            <span className="px-3 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded-full uppercase tracking-wider w-fit">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 text-xs font-semibold rounded-md uppercase tracking-wider w-fit">
               {semester.level}
             </span>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight truncate">{semester.name}</h1>
           </div>
-          <p className="text-sm sm:text-base text-slate-500 mt-1.5 font-medium tabular-nums">
-            GPA: <span className="text-indigo-600 font-bold">{gpa.toFixed(2)}</span> • Units: {totalUnits}
+          <p className="text-sm text-slate-500 mt-1.5 font-medium tabular-nums">
+            {semester.level} · GPA <span className="text-indigo-600 font-semibold">{gpa.toFixed(2)}</span> · {totalUnits} {totalUnits === 1 ? 'Unit' : 'Units'}
           </p>
         </div>
       </div>
@@ -491,7 +491,7 @@ export default function SemesterDetail() {
                         <div className="flex items-center space-x-2">
                           <span className="font-bold text-slate-900">{course.code}</span>
                           {course.isCarryover && (
-                            <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase tracking-wider">
+                            <span className="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200/80 text-[10px] font-semibold rounded-md uppercase tracking-wider">
                               Carryover
                             </span>
                           )}
@@ -499,18 +499,18 @@ export default function SemesterDetail() {
                       </td>
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-slate-600 text-sm">{course.title || '-'}</td>
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
-                        <span className="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded-md">
+                        <span className="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-700 text-xs font-medium rounded-md">
                           {inferCourseCategory(course)}
                         </span>
                       </td>
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center font-medium text-slate-900 tabular-nums">{course.units}</td>
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-center">
-                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold text-sm
-                          ${course.grade.startsWith('A') ? 'bg-emerald-100 text-emerald-700' :
-                            course.grade.startsWith('B') ? 'bg-blue-100 text-blue-700' :
-                            course.grade.startsWith('C') ? 'bg-yellow-100 text-yellow-700' :
-                            course.grade.startsWith('D') ? 'bg-orange-100 text-orange-700' :
-                            'bg-red-100 text-red-700'
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-lg font-bold text-sm tabular-nums
+                          ${course.grade.startsWith('A') ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' :
+                            course.grade.startsWith('B') ? 'bg-blue-50 text-blue-700 border border-blue-200/70' :
+                            course.grade.startsWith('C') ? 'bg-amber-50 text-amber-700 border border-amber-200/70' :
+                            course.grade.startsWith('D') ? 'bg-orange-50 text-orange-700 border border-orange-200/70' :
+                            'bg-red-50 text-red-700 border border-red-200/70'
                           }
                         `}>
                           {course.grade}
@@ -520,11 +520,11 @@ export default function SemesterDetail() {
                         {(getCourseGradePoint(course, gradingScale) * (Number(course.units) || 0)).toFixed(1)}
                       </td>
                       <td className="px-4 sm:px-6 py-3.5 sm:py-4 text-right">
-                        <div className={`flex items-center justify-end space-x-1 sm:space-x-2 transition-all ${deletingId === course.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100'}`}>
+                        <div className={`flex items-center justify-end space-x-1 sm:space-x-2 transition-opacity ${deletingId === course.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100'}`}>
                           <button
                             onClick={() => setManagingCourseId(course.id)}
                             disabled={deletingId === course.id}
-                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50"
                             title="Roadmap/Assessments"
                           >
                             <RoadmapIcon className="h-4 w-4" />
@@ -532,7 +532,7 @@ export default function SemesterDetail() {
                           <button
                             onClick={() => handleEdit(course)}
                             disabled={deletingId === course.id}
-                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors disabled:opacity-50"
                             title="Edit course"
                           >
                             <Edit2 className="h-4 w-4" />
@@ -540,7 +540,7 @@ export default function SemesterDetail() {
                           <button
                             onClick={() => handleDeleteCourse(course.id, course.code)}
                             disabled={deletingId === course.id}
-                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-transform hover:scale-110 disabled:opacity-50"
+                            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
                             title="Delete course"
                           >
                             {deletingId === course.id ? (

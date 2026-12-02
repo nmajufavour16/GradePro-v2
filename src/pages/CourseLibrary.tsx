@@ -6,7 +6,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import { handleFirestoreError } from '../utils/firebaseErrors';
 import { OperationType } from '../types';
-import { Search, Star, MessageSquare, Sparkles, Users, BookOpen, ExternalLink, FileText, Trash2, X, PlusCircle, Edit2, Heart, MoreVertical, Loader2 } from 'lucide-react';
+import { Search, Star, MessageSquare, Sparkles, BookOpen, ExternalLink, FileText, Trash2, X, PlusCircle, Edit2, Heart, MoreVertical, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import { CourseLibrarySkeleton } from '../components/Skeletons';
@@ -135,6 +135,27 @@ export default function CourseLibrary() {
       unsubReplies();
     };
   }, []);
+
+  useEffect(() => {
+    if (!openMenuReviewId) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-review-menu]')) {
+        setOpenMenuReviewId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenuReviewId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuReviewId]);
 
   const generateAITips = async (courseCode: string) => {
     setIsGeneratingTips(true);
@@ -459,45 +480,49 @@ export default function CourseLibrary() {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6 sm:space-y-8"
     >
-      <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 p-6 sm:p-8 md:p-12 rounded-3xl sm:rounded-[2.5rem] text-white shadow-lg relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
-          <div className="max-w-xl">
-            <h1 className="text-2xl sm:text-4xl font-bold mb-2 sm:mb-4 tracking-tight">GradePro Library</h1>
-            <p className="text-indigo-100 text-sm sm:text-lg leading-relaxed">
-              The ultimate collaborative hub. Explore courses, read community reviews, and find study materials contributed by your peers.
-            </p>
+      <div className="bg-white border border-slate-200 p-5 sm:p-7 rounded-2xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="flex items-start gap-3.5 max-w-xl">
+            <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl shrink-0 mt-0.5">
+              <BookOpen className="h-5 w-5 text-indigo-600" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Course Library</h1>
+              <p className="text-slate-500 text-sm sm:text-base mt-1 leading-relaxed">
+                Explore courses, read peer reviews, and access community-contributed study materials.
+              </p>
+            </div>
           </div>
           <button
             onClick={() => setIsAddingCourse(true)}
-            className="w-full md:w-auto justify-center flex items-center px-6 py-3 bg-white text-indigo-600 font-bold rounded-2xl hover:bg-indigo-50 transition-all shadow-md active:scale-95 whitespace-nowrap shrink-0"
+            className="w-full md:w-auto justify-center inline-flex items-center px-4 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0"
           >
-            <PlusCircle className="h-5 w-5 mr-2" />
+            <PlusCircle className="h-4 w-4 mr-2" />
             Contribute Course
           </button>
         </div>
-        <Users className="hidden sm:block absolute -bottom-10 -right-10 h-64 w-64 text-white/10" />
       </div>
 
       <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
       <div className="flex flex-col lg:flex-row gap-6 sm:gap-8">
         {/* Search & Course List */}
-        <div className="lg:w-1/3 space-y-4 sm:space-y-6">
+        <div className="lg:w-1/3 space-y-4 sm:space-y-5">
           <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               placeholder="Search code or title..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-12 pr-4 py-3.5 sm:py-4 bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl sm:rounded-3xl focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm font-medium text-sm sm:text-base"
+              className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none font-medium text-sm sm:text-base"
             />
           </div>
 
-          <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm flex flex-col max-h-[45vh] lg:max-h-[70vh]">
-            <h3 className="font-bold text-slate-900 flex items-center mb-3 sm:mb-4 uppercase tracking-tighter text-xs sm:text-sm">
-              <BookOpen className="h-4 w-4 mr-2 text-indigo-600 font-bold" />
-              Catalogue
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 flex flex-col max-h-[45vh] lg:max-h-[70vh]">
+            <h3 className="font-semibold text-slate-500 flex items-center mb-3 uppercase tracking-wider text-xs">
+              <BookOpen className="h-4 w-4 mr-2 text-indigo-600" />
+              Catalogue ({filteredCourses.length})
             </h3>
             <div className="space-y-2 overflow-y-auto pr-1 custom-scrollbar flex-1">
               {filteredCourses.length === 0 ? (
@@ -511,21 +536,21 @@ export default function CourseLibrary() {
                     setSelectedCourse(t.code);
                     setAiTips(null);
                   }}
-                  className={`w-full text-left p-3.5 sm:p-4 rounded-2xl transition-all border ${
+                  className={`w-full text-left p-3.5 rounded-xl transition-colors border ${
                     selectedCourse === t.code
-                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                      : 'bg-slate-50 border-transparent hover:border-slate-200 text-slate-700'
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-slate-50 border-slate-200/60 hover:border-slate-300 text-slate-700'
                   }`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-base sm:text-lg leading-tight uppercase tracking-tight truncate">{t.code}</p>
+                      <p className="font-bold text-base leading-tight uppercase tracking-tight truncate">{t.code}</p>
                       <p className={`text-xs mt-1 line-clamp-2 ${selectedCourse === t.code ? 'text-indigo-100' : 'text-slate-500'}`}>
                         {t.title}
                       </p>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${selectedCourse === t.code ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600'}`}>
-                      {t.units} Units
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0 tabular-nums ${selectedCourse === t.code ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'}`}>
+                      {t.units} {t.units === 1 ? 'Unit' : 'Units'}
                     </span>
                   </div>
                 </button>
@@ -540,26 +565,23 @@ export default function CourseLibrary() {
             <AnimatePresence mode="wait">
               <motion.div
                 key={selectedCourse}
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
                 className="space-y-6 sm:space-y-8 pb-8"
               >
                 {/* Course Header */}
-                <div className="bg-white p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] border border-slate-200 shadow-sm overflow-hidden relative">
-                  <div className="hidden sm:block absolute top-0 right-0 p-8">
-                    <BookOpen className="h-24 w-24 text-slate-100" />
-                  </div>
-                  <div className="relative z-10">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div className="bg-white p-5 sm:p-7 rounded-2xl border border-slate-200">
+                  <div>
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-5">
                       <div className="min-w-0">
-                        <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 uppercase tracking-tight">{selectedCourse}</h2>
-                        <p className="text-slate-500 font-medium text-base sm:text-lg mt-1 break-words">
+                        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 uppercase tracking-tight">{selectedCourse}</h2>
+                        <p className="text-slate-600 font-medium text-sm sm:text-base mt-1 break-words">
                           {uniqueCourses.find(c => c.code === selectedCourse)?.title}
                         </p>
 
                         {uniqueCourses.find(c => c.code === selectedCourse)?.addedBy === user?.uid && (
-                          <div className="flex items-center space-x-4 mt-4">
+                          <div className="flex items-center space-x-4 mt-3">
                             <button
                               onClick={() => {
                                 const course = communityCourses.find(c => c.code === selectedCourse);
@@ -569,7 +591,7 @@ export default function CourseLibrary() {
                                   setIsAddingCourse(true);
                                 }
                               }}
-                              className="flex items-center text-[11px] font-bold text-slate-500 hover:text-indigo-600 uppercase tracking-wider transition-colors"
+                              className="flex items-center text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5 mr-1" />
                               Edit Listing
@@ -579,7 +601,7 @@ export default function CourseLibrary() {
                                 const course = communityCourses.find(c => c.code === selectedCourse);
                                 if (course) handleDeleteCourse(course.id);
                               }}
-                              className="flex items-center text-[11px] font-bold text-slate-500 hover:text-rose-600 uppercase tracking-wider transition-colors"
+                              className="flex items-center text-xs font-semibold text-slate-500 hover:text-rose-600 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5 mr-1" />
                               Remove
@@ -591,41 +613,47 @@ export default function CourseLibrary() {
                         <button
                           onClick={() => generateAITips(selectedCourse)}
                           disabled={isGeneratingTips}
-                          className="w-full sm:w-auto flex items-center justify-center px-5 sm:px-6 py-2.5 bg-indigo-600 text-white font-bold rounded-2xl hover:bg-indigo-700 transition-all shadow-md active:scale-95 disabled:opacity-50 sm:min-w-[165px] whitespace-nowrap shrink-0 text-sm sm:text-base"
+                          className="w-full sm:w-auto flex items-center justify-center px-4 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 sm:min-w-[156px] whitespace-nowrap shrink-0"
                         >
-                          {isGeneratingTips ? <Loader2 className="h-5 w-5 mr-2 animate-spin" /> : <Sparkles className="h-5 w-5 mr-2" />}
+                          {isGeneratingTips ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
                           {isGeneratingTips ? 'Generating...' : 'AI Study Plan'}
                         </button>
                       </div>
                     </div>
 
                     {aiTips && (
-                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="prose prose-sm max-w-none prose-indigo bg-indigo-50/50 p-4 sm:p-6 rounded-2xl border border-indigo-100 mb-6">
+                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} className="prose prose-sm max-w-none prose-indigo bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 mb-5">
                         <ReactMarkdown>{aiTips}</ReactMarkdown>
                       </motion.div>
                     )}
 
-                    <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-100 flex items-center justify-around text-center tabular-nums">
-                      <div>
-                        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Reviews</p>
-                        <p className="text-lg sm:text-xl font-bold text-slate-900">{reviews.filter(r => r.courseCode === selectedCourse).length}</p>
-                      </div>
-                      <div className="h-8 w-px bg-slate-200" />
-                      <div>
-                        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Materials</p>
-                        <p className="text-lg sm:text-xl font-bold text-slate-900">{materials.filter(m => m.courseCode === selectedCourse).length}</p>
-                      </div>
-                      <div className="h-8 w-px bg-slate-200" />
-                      <div>
-                        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-widest mb-1">Avg Rating</p>
-                        <p className="text-lg sm:text-xl font-bold text-emerald-600">
-                          {reviews.filter(r => r.courseCode === selectedCourse).length > 0
-                            ? (reviews.filter(r => r.courseCode === selectedCourse).reduce((acc, r) => acc + r.rating, 0) / reviews.filter(r => r.courseCode === selectedCourse).length).toFixed(1)
-                            : '-'
-                          }
-                        </p>
-                      </div>
-                    </div>
+                    {(() => {
+                      const courseReviews = reviews.filter(r => r.courseCode === selectedCourse);
+                      const courseMaterials = materials.filter(m => m.courseCode === selectedCourse);
+                      const avgRating = courseReviews.length > 0
+                        ? (courseReviews.reduce((acc, r) => acc + r.rating, 0) / courseReviews.length).toFixed(1)
+                        : '—';
+                      return (
+                        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 tabular-nums">
+                          <span>
+                            <span className="font-bold text-slate-900">{courseReviews.length}</span>{' '}
+                            {courseReviews.length === 1 ? 'Review' : 'Reviews'}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span>
+                            <span className="font-bold text-slate-900">{courseMaterials.length}</span>{' '}
+                            {courseMaterials.length === 1 ? 'Material' : 'Materials'}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span>
+                            Avg Rating{' '}
+                            <span className={`font-bold ${courseReviews.length > 0 ? 'text-emerald-600' : 'text-slate-900'}`}>
+                              {avgRating}
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -648,7 +676,7 @@ export default function CourseLibrary() {
 
                     <div className="space-y-4">
                       {reviews.filter(r => r.courseCode === selectedCourse).length === 0 ? (
-                        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 text-center">
+                        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 text-center">
                           <p className="text-slate-400 italic text-sm">No reviews yet. Share your experience!</p>
                         </div>
                       ) : (
@@ -664,10 +692,10 @@ export default function CourseLibrary() {
                               <motion.div
                                 layout
                                 key={r.id}
-                                initial={{ opacity: 0, y: 20 }}
-                                animate={{ opacity: isDeleting ? 0.3 : 1, y: 0, scale: isDeleting ? 0.95 : 1 }}
-                                exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.2 } }}
-                                className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm space-y-3 relative"
+                                initial={{ opacity: 0, y: 12 }}
+                                animate={{ opacity: isDeleting ? 0.3 : 1, y: 0 }}
+                                exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                                className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3 relative"
                               >
                                 <div className="flex justify-between items-center gap-2">
                                   <div className="flex items-center space-x-1">
@@ -676,9 +704,9 @@ export default function CourseLibrary() {
                                     ))}
                                   </div>
                                   <div className="flex space-x-2 items-center">
-                                    <span className="text-[10px] text-slate-400 font-bold uppercase truncate max-w-[120px]">{r.userName}</span>
+                                    <span className="text-[11px] text-slate-400 font-semibold uppercase truncate max-w-[120px]">{r.userName}</span>
                                     {isMine && (
-                                      <div className="relative ml-1">
+                                      <div className="relative ml-1" data-review-menu>
                                         <button
                                           type="button"
                                           onClick={() => setOpenMenuReviewId(isMenuOpen ? null : r.id)}
@@ -688,12 +716,12 @@ export default function CourseLibrary() {
                                           <MoreVertical className="w-4 h-4" />
                                         </button>
                                         {isMenuOpen && (
-                                          <div className="absolute right-0 top-full mt-1 w-32 bg-white border border-slate-200 shadow-xl rounded-xl z-20 overflow-hidden flex flex-col">
+                                          <div className="absolute right-0 top-full mt-1 w-32 bg-white border border-slate-200 shadow-lg rounded-xl z-20 overflow-hidden flex flex-col">
                                             <button
                                               type="button"
                                               onClick={() => handleEditReviewInit(r)}
                                               disabled={isDeleting}
-                                              className="px-3 py-2.5 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-indigo-600 w-full disabled:opacity-50 flex items-center space-x-2 transition-colors"
+                                              className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-indigo-600 w-full disabled:opacity-50 flex items-center space-x-2 transition-colors"
                                             >
                                               <Edit2 className="w-3.5 h-3.5" /> <span>Edit</span>
                                             </button>
@@ -702,7 +730,7 @@ export default function CourseLibrary() {
                                               type="button"
                                               onClick={() => handleDeleteReview(r.id)}
                                               disabled={isDeleting}
-                                              className="px-3 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 w-full disabled:opacity-50 flex items-center space-x-2 transition-colors"
+                                              className="px-3 py-2.5 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 w-full disabled:opacity-50 flex items-center space-x-2 transition-colors"
                                             >
                                               <Trash2 className="w-3.5 h-3.5" /> <span>Delete</span>
                                             </button>
@@ -817,7 +845,7 @@ export default function CourseLibrary() {
 
                     <div className="space-y-3">
                       {materials.filter(m => m.courseCode === selectedCourse).length === 0 ? (
-                        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 text-center">
+                        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 text-center">
                           <p className="text-slate-400 italic text-sm">Help others! Upload a past question or link to your notes.</p>
                         </div>
                       ) : (
@@ -827,7 +855,7 @@ export default function CourseLibrary() {
                             target="_blank"
                             rel="noopener noreferrer"
                             key={m.id}
-                            className="flex items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 hover:border-rose-300 hover:shadow-md transition-all group"
+                            className="flex items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 hover:border-rose-300 transition-colors group"
                           >
                             <div className="flex items-center space-x-3 overflow-hidden min-w-0">
                               <div className="p-2 bg-rose-50 rounded-lg group-hover:bg-rose-100 transition-colors shrink-0">
@@ -835,7 +863,7 @@ export default function CourseLibrary() {
                               </div>
                               <div className="overflow-hidden min-w-0">
                                 <p className="font-bold text-slate-900 truncate text-sm">{m.title}</p>
-                                <p className="text-[10px] text-slate-500 uppercase font-bold tracking-widest">{m.type}</p>
+                                <p className="text-[10px] text-slate-500 uppercase font-semibold tracking-wider">{m.type}</p>
                               </div>
                             </div>
                             <ExternalLink className="h-4 w-4 text-slate-300 group-hover:text-rose-500 shrink-0" />
@@ -848,14 +876,13 @@ export default function CourseLibrary() {
               </motion.div>
             </AnimatePresence>
           ) : (
-            <div className="h-full min-h-[340px] sm:min-h-[480px] flex flex-col items-center justify-center bg-white rounded-3xl sm:rounded-[3rem] border border-slate-200 border-dashed p-8 sm:p-12 text-center group">
-              <div className="relative mb-6 sm:mb-8">
-                <BookOpen className="h-16 w-16 sm:h-24 sm:w-24 text-slate-200 group-hover:text-indigo-200 transition-colors group-hover:scale-110 duration-500" />
-                <PlusCircle className="absolute -bottom-2 -right-2 h-8 w-8 sm:h-10 sm:w-10 text-slate-200 transition-colors group-hover:text-indigo-300" />
+            <div className="h-full min-h-[340px] sm:min-h-[460px] flex flex-col items-center justify-center bg-white rounded-2xl border border-slate-200 border-dashed p-8 sm:p-12 text-center">
+              <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-5">
+                <BookOpen className="h-7 w-7 text-indigo-600" />
               </div>
-              <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-3 sm:mb-4">Select a Knowledge Base</h3>
-              <p className="text-slate-500 mt-1 max-w-sm text-sm sm:text-base font-medium leading-relaxed">
-                Dive into specific courses to find student reviews, AI-generated success guides, and peer-contributed study materials.
+              <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-2">Select a course</h3>
+              <p className="text-slate-500 max-w-sm text-sm sm:text-base leading-relaxed">
+                Choose a course from the catalogue to read peer reviews, generate an AI study plan, and access shared materials.
               </p>
             </div>
           )}
@@ -867,15 +894,15 @@ export default function CourseLibrary() {
         {isAddingCourse && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
+              initial={{ scale: 0.97, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
+              className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
             >
-              <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
+              <div className="p-5 sm:p-6 space-y-5">
                 <div className="flex justify-between items-center">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">{editingCourseId ? 'Edit Course' : 'Contribute Course'}</h2>
-                  <button onClick={() => { setIsAddingCourse(false); setEditingCourseId(null); }} className="p-1 text-slate-400 hover:text-slate-600">
-                    <X className="h-6 w-6" />
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">{editingCourseId ? 'Edit Course' : 'Contribute Course'}</h2>
+                  <button onClick={() => { setIsAddingCourse(false); setEditingCourseId(null); }} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
                 <p className="text-slate-500 text-sm">
@@ -883,30 +910,30 @@ export default function CourseLibrary() {
                 </p>
                 <div className="space-y-4">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Course Code</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Course Code</label>
                     <input
                       type="text"
                       placeholder="e.g. CSC 201"
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold uppercase tracking-widest text-sm sm:text-base"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold uppercase tracking-wider text-sm sm:text-base"
                       value={courseForm.code}
                       onChange={e => setCourseForm({ ...courseForm, code: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Full Title</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Full Title</label>
                     <input
                       type="text"
                       placeholder="e.g. Algorithms & Data Structures"
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-sm sm:text-base"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-sm sm:text-base"
                       value={courseForm.title}
                       onChange={e => setCourseForm({ ...courseForm, title: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Credit Units</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Credit Units</label>
                     <input
                       type="number"
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-sm sm:text-base"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-semibold text-sm sm:text-base tabular-nums"
                       value={courseForm.units}
                       onChange={e => setCourseForm({ ...courseForm, units: parseInt(e.target.value, 10) || 0 })}
                     />
@@ -915,7 +942,7 @@ export default function CourseLibrary() {
                 <button
                   onClick={handleAddCourse}
                   disabled={!courseForm.code || !courseForm.title || isSubmittingCourse}
-                  className="w-full py-4 sm:py-5 bg-indigo-600 text-white font-bold rounded-2xl sm:rounded-3xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center"
+                  className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 mt-2 flex items-center justify-center"
                 >
                   {isSubmittingCourse ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -931,13 +958,13 @@ export default function CourseLibrary() {
         {isAddingReview && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
+              initial={{ scale: 0.97, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
+              className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
             >
-              <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
+              <div className="p-5 sm:p-6 space-y-5">
                 <div className="flex justify-between items-center">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">
                     {editingReviewId ? 'Edit Review' : 'Student Review'}
                   </h2>
                   <button
@@ -946,39 +973,39 @@ export default function CourseLibrary() {
                       setEditingReviewId(null);
                       setReviewForm({ rating: 5, difficulty: 3, comment: '', tips: '', isAnonymous: false });
                     }}
-                    className="p-1 text-slate-400 hover:text-slate-600"
+                    className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
                   >
-                    <X className="h-6 w-6" />
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
                 <div className="space-y-4">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Rating</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Rating</label>
                     <div className="flex space-x-2">
                       {[1, 2, 3, 4, 5].map(s => (
                         <button type="button" key={s} onClick={() => setReviewForm({ ...reviewForm, rating: s })}>
-                          <Star className={`h-8 w-8 ${s <= reviewForm.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-200'}`} />
+                          <Star className={`h-7 w-7 ${s <= reviewForm.rating ? 'text-amber-400 fill-amber-400' : 'text-slate-200'}`} />
                         </button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Difficulty level (1-5)</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Difficulty level (1–5)</label>
                     <input type="range" min="1" max="5" value={reviewForm.difficulty} onChange={e => setReviewForm({ ...reviewForm, difficulty: parseInt(e.target.value) })} className="w-full accent-indigo-600" />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Experience</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Experience</label>
                     <textarea
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium h-24 resize-none text-sm"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium h-24 resize-none text-sm"
                       placeholder="What was the course like? (Lecturers, exams, etc.)"
                       value={reviewForm.comment}
                       onChange={e => setReviewForm({ ...reviewForm, comment: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Pro Prep Tip</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Pro Prep Tip</label>
                     <input
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none text-xs italic"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm"
                       placeholder="e.g. Focus on Chapter 4 for midterms"
                       value={reviewForm.tips}
                       onChange={e => setReviewForm({ ...reviewForm, tips: e.target.value })}
@@ -991,13 +1018,13 @@ export default function CourseLibrary() {
                       onChange={e => setReviewForm({ ...reviewForm, isAnonymous: e.target.checked })}
                       className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 bg-white"
                     />
-                    <span className="font-bold text-slate-600 uppercase tracking-wider text-[10px]">Post Anonymously</span>
+                    <span className="font-semibold text-slate-600 uppercase tracking-wider text-xs">Post Anonymously</span>
                   </label>
                 </div>
                 <button
                   onClick={handleAddReview}
                   disabled={!reviewForm.comment || isSubmittingReview}
-                  className="w-full py-4 sm:py-5 bg-indigo-600 text-white font-bold rounded-2xl sm:rounded-3xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95 disabled:opacity-50 flex items-center justify-center"
+                  className="w-full py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center justify-center"
                 >
                   {isSubmittingReview ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -1009,7 +1036,7 @@ export default function CourseLibrary() {
                 {editingReviewId && (
                   <button
                     onClick={() => handleDeleteReview(editingReviewId)}
-                    className="w-full py-4 border-2 border-rose-100 text-rose-600 font-bold rounded-2xl sm:rounded-3xl hover:bg-rose-50 hover:border-rose-200 transition-all active:scale-95 mt-2"
+                    className="w-full py-3 border border-rose-200 text-rose-600 font-semibold rounded-xl hover:bg-rose-50 transition-colors"
                   >
                     Delete Review
                   </button>
@@ -1022,31 +1049,31 @@ export default function CourseLibrary() {
         {isAddingMaterial && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm">
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
+              initial={{ scale: 0.97, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
+              className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
             >
-              <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
+              <div className="p-5 sm:p-6 space-y-5">
                 <div className="flex justify-between items-center">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Share Resource</h2>
-                  <button onClick={() => setIsAddingMaterial(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                    <X className="h-6 w-6" />
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">Share Resource</h2>
+                  <button onClick={() => setIsAddingMaterial(false)} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
                 <div className="space-y-4">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Resource Title</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Resource Title</label>
                     <input
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-sm"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-sm"
                       placeholder="e.g. CSC 201 Past Questions 2023"
                       value={materialForm.title}
                       onChange={e => setMaterialForm({ ...materialForm, title: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">Category</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">Category</label>
                     <select
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-900 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-sm"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-sm"
                       value={materialForm.type}
                       onChange={e => setMaterialForm({ ...materialForm, type: e.target.value as any })}
                     >
@@ -1058,9 +1085,9 @@ export default function CourseLibrary() {
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2">URL or Upload File</label>
+                    <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">URL or Upload File</label>
                     <input
-                      className="w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none text-indigo-600 placeholder:text-slate-400 font-bold mb-2 text-sm"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-indigo-600 placeholder:text-slate-400 font-medium mb-2 text-sm"
                       placeholder="https://drive.google.com/..."
                       value={materialForm.url}
                       onChange={e => setMaterialForm({ ...materialForm, url: e.target.value })}
@@ -1081,12 +1108,12 @@ export default function CourseLibrary() {
                           }}
                           disabled={!!materialForm.url}
                         />
-                        <div className={`w-full px-4 py-3 sm:px-5 sm:py-4 bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl text-xs font-bold truncate ${materialForm.url ? 'opacity-50' : ''}`}>
+                        <div className={`w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold truncate ${materialForm.url ? 'opacity-50' : ''}`}>
                           {selectedFile ? selectedFile.name : 'Click to Browse (PDF, DOC)'}
                         </div>
                       </div>
                       {selectedFile && (
-                        <button onClick={() => setSelectedFile(null)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-full shrink-0">
+                        <button onClick={() => setSelectedFile(null)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shrink-0">
                           <X className="w-4 h-4" />
                         </button>
                       )}
@@ -1102,14 +1129,14 @@ export default function CourseLibrary() {
                 <button
                   onClick={handleAddMaterial}
                   disabled={!materialForm.title || (!materialForm.url && !selectedFile) || isUploading}
-                  className="w-full py-4 sm:py-5 bg-rose-600 text-white font-bold rounded-2xl sm:rounded-3xl hover:bg-rose-700 transition-all shadow-lg shadow-rose-100 active:scale-95 disabled:opacity-50 mt-2 flex items-center justify-center"
+                  className="w-full py-3 bg-rose-600 text-white font-semibold rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 mt-2 flex items-center justify-center"
                 >
                   {isUploading ? (
                     <span className="flex items-center gap-2">
                       <Loader2 className="h-5 w-5 animate-spin" />
                       <span>{selectedFile ? `Uploading... ${Math.round(uploadProgress)}%` : 'Saving...'}</span>
                     </span>
-                  ) : 'Share Repository'}
+                  ) : 'Share Resource'}
                 </button>
               </div>
             </motion.div>
@@ -1118,24 +1145,24 @@ export default function CourseLibrary() {
 
         {deleteConfirm && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden p-6 sm:p-8 text-center space-y-5 sm:space-y-6">
-              <div className="mx-auto w-14 h-14 sm:w-16 sm:h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center">
-                <Trash2 className="w-7 h-7 sm:w-8 sm:h-8" />
+            <motion.div initial={{ scale: 0.97, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.97, opacity: 0 }} className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-sm overflow-hidden p-6 text-center space-y-5">
+              <div className="mx-auto w-12 h-12 bg-rose-50 border border-rose-100 text-rose-600 rounded-xl flex items-center justify-center">
+                <Trash2 className="w-6 h-6" />
               </div>
-              <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Are you sure?</h3>
-              <p className="text-slate-500 text-sm sm:text-base font-medium">This action cannot be undone. Are you sure you want to delete this {deleteConfirm.type}?</p>
-              <div className="flex space-x-3 pt-2">
+              <h3 className="text-xl font-bold text-slate-900 tracking-tight">Are you sure?</h3>
+              <p className="text-slate-500 text-sm font-medium">This action cannot be undone. Are you sure you want to delete this {deleteConfirm.type}?</p>
+              <div className="flex space-x-3 pt-1">
                 <button
                   onClick={() => setDeleteConfirm(null)}
                   disabled={isDeletingItem}
-                  className="flex-1 py-3.5 sm:py-4 bg-slate-100 text-slate-700 font-bold rounded-2xl hover:bg-slate-200 transition-colors disabled:opacity-50"
+                  className="flex-1 py-2.5 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={performDelete}
                   disabled={isDeletingItem}
-                  className="flex-1 py-3.5 sm:py-4 bg-rose-600 text-white font-bold rounded-2xl hover:bg-rose-700 transition-all shadow-lg shadow-rose-100 active:scale-95 disabled:opacity-50 flex items-center justify-center"
+                  className="flex-1 py-2.5 bg-rose-600 text-white font-semibold rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50 flex items-center justify-center"
                 >
                   {isDeletingItem ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Delete'}
                 </button>

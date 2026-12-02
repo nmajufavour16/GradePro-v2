@@ -206,19 +206,18 @@ export default function Semesters() {
               return (
                 <motion.div
                   key={semester.id}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: Math.min(index * 0.05, 0.3) }}
-                  whileHover={{ y: -4 }}
-                  className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md hover:border-indigo-200 transition-all group flex flex-col"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ delay: Math.min(index * 0.04, 0.24) }}
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors group flex flex-col"
                 >
                   <div className="p-5 sm:p-6 flex-1">
                     <div className="flex justify-between items-start gap-2 mb-4">
                       <div className="min-w-0">
-                        <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-full mb-2">
-                          {semester.level}
-                        </span>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-1.5 tabular-nums">
+                          {semester.level} · {gpa.toFixed(2)} GPA · {totalUnits} Units
+                        </p>
                         <h3 className="text-lg sm:text-xl font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">
                           {semester.name}
                         </h3>
@@ -227,7 +226,7 @@ export default function Semesters() {
                         onClick={() => handleDeleteSemester(semester.id)}
                         disabled={deletingId === semester.id}
                         aria-label={`Delete ${semester.name}`}
-                        className={`p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all shrink-0 ${
+                        className={`p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0 ${
                           deletingId === semester.id
                             ? 'opacity-100 text-red-500'
                             : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100'
@@ -256,13 +255,13 @@ export default function Semesters() {
                       </div>
                     </div>
                   </div>
-                  <div className="bg-slate-50 px-5 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 group-hover:bg-indigo-50/50 transition-colors">
+                  <div className="bg-slate-50 px-5 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 group-hover:bg-slate-100/70 transition-colors">
                     <Link
                       to={`/semesters/${semester.id}`}
                       className="flex items-center justify-between text-sm sm:text-base text-indigo-600 font-medium hover:text-indigo-700 transition-colors"
                     >
                       View Courses
-                      <ChevronRight className="h-5 w-5 transform group-hover:translate-x-1 transition-transform" />
+                      <ChevronRight className="h-5 w-5 transform group-hover:translate-x-0.5 transition-transform" />
                     </Link>
                   </div>
                 </motion.div>

@@ -10,8 +10,6 @@ import {
   FileText,
   Sparkles,
   ShieldCheck,
-  ChevronLeft,
-  ChevronRight,
   Settings as SettingsIcon,
   Library,
   Bell,
@@ -136,15 +134,6 @@ export default function Layout() {
       `}
       >
         <div className="h-full flex flex-col relative">
-          {/* Collapse Toggle Button (Desktop) */}
-          <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="hidden md:flex absolute -right-3 top-10 bg-white border border-slate-200 rounded-full p-1 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 shadow-sm z-10"
-            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-
           {/* Mobile Drawer Header */}
           <div className="md:hidden flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
             <GradeProLogo className="h-8" />
@@ -157,12 +146,17 @@ export default function Layout() {
             </button>
           </div>
 
-          <div className={`p-6 hidden md:flex items-center ${isCollapsed ? 'justify-center p-4' : ''}`}>
-            {isCollapsed ? (
-              <GradeProLogo className="h-9" compact />
-            ) : (
-              <GradeProLogo className="h-9" />
-            )}
+          <div className={`hidden md:flex items-center ${isCollapsed ? 'justify-center p-4' : 'p-6'}`}>
+            <button
+              type="button"
+              onClick={() => setIsCollapsed(prev => !prev)}
+              className="flex items-center rounded-xl p-1 -m-1 hover:bg-slate-100/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+              aria-label={isCollapsed ? 'Expand navigation menu' : 'Collapse navigation menu'}
+              aria-expanded={!isCollapsed}
+              title={isCollapsed ? 'Expand navigation menu' : 'Collapse navigation menu'}
+            >
+              <GradeProLogo className="h-9" compact={isCollapsed} />
+            </button>
           </div>
 
           <nav className="flex-1 px-3 py-4 md:py-6 space-y-1.5 overflow-y-auto">

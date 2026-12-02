@@ -25,24 +25,40 @@ export function DashboardSkeleton() {
         ))}
       </div>
 
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 border-l-4 border-l-indigo-600 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Bone className="h-12 w-12 rounded-2xl shrink-0" />
+          <Bone className="h-11 w-11 rounded-xl shrink-0" />
           <div className="space-y-2">
-            <Bone className="h-5 w-44" />
+            <Bone className="h-5 w-40" />
             <Bone className="h-4 w-56 sm:w-64" />
           </div>
         </div>
-        <Bone className="h-11 w-full md:w-40 rounded-2xl" />
+        <Bone className="h-10 w-full md:w-36 rounded-xl" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-        {[0, 1].map((i) => (
-          <div key={i} className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-6">
-            <Bone className="h-6 w-40" />
-            <Bone className="h-64 sm:h-72 w-full rounded-xl" />
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-6">
+          <div className="flex items-center justify-between">
+            <Bone className="h-6 w-36" />
+            <Bone className="h-4 w-24" />
           </div>
-        ))}
+          <Bone className="h-64 sm:h-72 w-full rounded-xl" />
+        </div>
+        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-5">
+          <div className="flex items-center justify-between">
+            <Bone className="h-6 w-44" />
+            <Bone className="h-4 w-20" />
+          </div>
+          <Bone className="h-56 sm:h-64 w-full rounded-xl" />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <Bone className="h-3 w-14" />
+                <Bone className="h-5 w-12" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -67,7 +83,7 @@ export function SemestersSkeleton() {
           <div key={i} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="p-6 space-y-6">
               <div className="space-y-2">
-                <Bone className="h-6 w-16 rounded-full" />
+                <Bone className="h-4 w-28" />
                 <Bone className="h-6 w-40" />
               </div>
               <div className="flex items-center justify-between pt-6 border-t border-slate-100">
@@ -102,7 +118,7 @@ export function SemesterDetailSkeleton() {
         <Bone className="h-10 w-10 rounded-xl shrink-0" />
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <Bone className="h-6 w-16 rounded-full" />
+            <Bone className="h-5 w-14 rounded-md" />
             <Bone className="h-8 w-44 sm:w-48" />
           </div>
           <Bone className="h-4 w-36" />
@@ -130,7 +146,7 @@ export function SemesterDetailSkeleton() {
               <Bone className="h-5 w-20" />
               <Bone className="h-4 w-full max-w-[140px]" />
               <Bone className="hidden sm:block h-4 w-8 mx-auto" />
-              <Bone className="hidden sm:block h-8 w-8 rounded-full mx-auto" />
+              <Bone className="hidden sm:block h-8 w-8 rounded-lg mx-auto" />
               <Bone className="hidden sm:block h-4 w-10 mx-auto" />
               <Bone className="h-6 w-20 ml-auto" />
             </div>
@@ -178,29 +194,32 @@ export function ReportSkeleton() {
 export function CourseLibrarySkeleton() {
   return (
     <div className="space-y-6 sm:space-y-8" aria-busy="true" aria-label="Loading course library">
-      <div className="bg-white border border-slate-200 p-6 sm:p-8 md:p-12 rounded-3xl sm:rounded-[2.5rem] flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-3 max-w-xl w-full">
-          <Bone className="h-10 w-64" />
-          <Bone className="h-5 w-full" />
-          <Bone className="h-5 w-3/4" />
+      <div className="bg-white border border-slate-200 p-5 sm:p-7 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="flex items-start gap-4 max-w-xl w-full">
+          <Bone className="h-11 w-11 rounded-xl shrink-0" />
+          <div className="space-y-2.5 flex-1">
+            <Bone className="h-8 w-52" />
+            <Bone className="h-4 w-full" />
+            <Bone className="h-4 w-3/4" />
+          </div>
         </div>
-        <Bone className="h-12 w-full sm:w-48 rounded-2xl shrink-0" />
+        <Bone className="h-11 w-full sm:w-44 rounded-xl shrink-0" />
       </div>
 
       <div className="flex flex-col lg:flex-row gap-6 sm:gap-8">
-        <div className="lg:w-1/3 space-y-6">
-          <Bone className="h-14 w-full rounded-3xl" />
-          <div className="bg-white p-6 rounded-3xl border border-slate-200 space-y-3">
-            <Bone className="h-4 w-24 mb-4" />
+        <div className="lg:w-1/3 space-y-5">
+          <Bone className="h-12 w-full rounded-xl" />
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <Bone className="h-4 w-24 mb-3" />
             {[0, 1, 2, 3, 4].map((i) => (
-              <Bone key={i} className="h-16 w-full rounded-2xl" />
+              <Bone key={i} className="h-16 w-full rounded-xl" />
             ))}
           </div>
         </div>
         <div className="lg:w-2/3">
-          <div className="bg-white rounded-3xl sm:rounded-[2.5rem] border border-slate-200 p-8 sm:p-12 min-h-[380px] sm:min-h-[460px] flex flex-col items-center justify-center space-y-4">
-            <Bone className="h-20 w-20 rounded-2xl" />
-            <Bone className="h-7 w-64" />
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 min-h-[380px] sm:min-h-[460px] flex flex-col items-center justify-center space-y-4">
+            <Bone className="h-16 w-16 rounded-2xl" />
+            <Bone className="h-7 w-56" />
             <Bone className="h-4 w-64 sm:w-80" />
           </div>
         </div>

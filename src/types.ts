@@ -26,7 +26,6 @@ export interface UserProfile {
     gpaAlerts: boolean;
     aiSuggestions: boolean;
   };
-  themePreference?: 'light' | 'dark' | 'system';
   createdAt?: string;
 }
 
