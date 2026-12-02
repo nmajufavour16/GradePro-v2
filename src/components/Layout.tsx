@@ -128,9 +128,9 @@ export default function Layout() {
       <aside
         className={`
         fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transform transition-all duration-300 ease-in-out
-        md:relative md:translate-x-0 print:hidden
+        md:relative md:translate-x-0 print:hidden w-72 max-w-[82vw]
         ${isMobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}
-        ${isCollapsed ? 'md:w-20' : 'md:w-64 w-72 max-w-[82vw]'}
+        ${isCollapsed ? 'md:w-20' : 'md:w-64'}
       `}
       >
         <div className="h-full flex flex-col relative">
@@ -150,12 +150,14 @@ export default function Layout() {
             <button
               type="button"
               onClick={() => setIsCollapsed(prev => !prev)}
-              className="flex items-center rounded-xl p-1 -m-1 hover:bg-slate-100/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+              className={`flex items-center justify-center rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+                isCollapsed ? 'p-1 hover:bg-slate-100' : 'p-1.5 -m-1.5 hover:bg-slate-100/80'
+              }`}
               aria-label={isCollapsed ? 'Expand navigation menu' : 'Collapse navigation menu'}
               aria-expanded={!isCollapsed}
               title={isCollapsed ? 'Expand navigation menu' : 'Collapse navigation menu'}
             >
-              <GradeProLogo className="h-9" compact={isCollapsed} />
+              <GradeProLogo className={isCollapsed ? 'h-10 w-10' : 'h-9'} compact={isCollapsed} />
             </button>
           </div>
 
@@ -179,7 +181,7 @@ export default function Layout() {
                   title={isCollapsed ? item.name : ''}
                   className={`
                     flex items-center px-3 py-2.5 text-sm font-medium transition-all duration-300 relative group text-slate-600 hover:text-slate-900 rounded-lg overflow-hidden
-                    ${isCollapsed ? 'justify-center relative' : ''}
+                    ${isCollapsed ? 'md:justify-center' : ''}
                   `}
                 >
                   <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -192,15 +194,13 @@ export default function Layout() {
                   )}
 
                   <item.icon
-                    className={`h-5 w-5 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 ${
-                      isCollapsed ? '' : 'mr-3'
+                    className={`h-5 w-5 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 mr-3 ${
+                      isCollapsed ? 'md:mr-0' : ''
                     } ${isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`}
                   />
-                  {!isCollapsed && (
-                    <span className={`z-10 truncate ${isActive ? 'text-indigo-700 font-semibold' : ''}`}>
-                      {item.name}
-                    </span>
-                  )}
+                  <span className={`z-10 truncate ${isCollapsed ? 'md:hidden' : ''} ${isActive ? 'text-indigo-700 font-semibold' : ''}`}>
+                    {item.name}
+                  </span>
                 </Link>
               );
             })}
@@ -216,18 +216,18 @@ export default function Layout() {
                 if (unreadNotifications > 0) markNotificationsRead();
               }}
               title={isCollapsed ? 'Notifications' : ''}
-              className={`flex w-full items-center px-3 py-2.5 mb-1 text-sm font-medium text-slate-600 rounded-lg group hover:text-slate-900 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'justify-center' : ''}`}
+              className={`flex w-full items-center px-3 py-2.5 mb-1 text-sm font-medium text-slate-600 rounded-lg group hover:text-slate-900 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'md:justify-center' : ''}`}
             >
               <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <div className="relative">
-                <Bell className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-12 group-hover:text-amber-500 ${isCollapsed ? '' : 'mr-3'}`} />
+              <div className={`relative mr-3 ${isCollapsed ? 'md:mr-0' : ''}`}>
+                <Bell className="h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-12 group-hover:text-amber-500" />
                 {unreadNotifications > 0 && (
                   <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-full z-20">
                     {unreadNotifications}
                   </span>
                 )}
               </div>
-              {!isCollapsed && <span className="z-10">Notifications</span>}
+              <span className={`z-10 ${isCollapsed ? 'md:hidden' : ''}`}>Notifications</span>
             </button>
 
             {/* Notification Dropdown */}
@@ -274,21 +274,21 @@ export default function Layout() {
               to="/settings"
               id="tour-settings-nav"
               onClick={() => setIsMobileMenuOpen(false)}
-              className={`flex w-full items-center px-3 py-2.5 mb-1 text-sm font-medium text-slate-600 rounded-lg group hover:text-slate-900 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'justify-center' : ''}`}
+              className={`flex w-full items-center px-3 py-2.5 mb-1 text-sm font-medium text-slate-600 rounded-lg group hover:text-slate-900 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'md:justify-center' : ''}`}
             >
               <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <SettingsIcon className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-45 group-hover:text-slate-600 ${isCollapsed ? '' : 'mr-3'}`} />
-              {!isCollapsed && <span className="z-10">Settings</span>}
+              <SettingsIcon className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-45 group-hover:text-slate-600 mr-3 ${isCollapsed ? 'md:mr-0' : ''}`} />
+              <span className={`z-10 ${isCollapsed ? 'md:hidden' : ''}`}>Settings</span>
             </Link>
 
             <button
               onClick={handleLogout}
               title={isCollapsed ? 'Sign out' : ''}
-              className={`flex w-full items-center px-3 py-2.5 text-sm font-medium text-slate-600 rounded-lg group hover:text-red-600 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'justify-center' : ''}`}
+              className={`flex w-full items-center px-3 py-2.5 text-sm font-medium text-slate-600 rounded-lg group hover:text-red-600 transition-all duration-300 relative overflow-hidden ${isCollapsed ? 'md:justify-center' : ''}`}
             >
               <div className="absolute inset-0 bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <LogOut className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:text-red-500 group-hover:-translate-x-0.5 ${isCollapsed ? '' : 'mr-3'}`} />
-              {!isCollapsed && <span className="z-10">Sign out</span>}
+              <LogOut className={`h-5 w-5 text-slate-400 shrink-0 z-10 transition-transform duration-300 group-hover:scale-110 group-hover:text-red-500 group-hover:-translate-x-0.5 mr-3 ${isCollapsed ? 'md:mr-0' : ''}`} />
+              <span className={`z-10 ${isCollapsed ? 'md:hidden' : ''}`}>Sign out</span>
             </button>
           </div>
         </div>

@@ -9,15 +9,17 @@ export function GradeProLogo({ className = 'h-8', compact = false }: GradeProLog
   if (compact) {
     return (
       <img
+        key="compact"
         src="/favicon.svg"
         alt="GradePro"
-        className={`w-auto object-contain select-none shrink-0 ${className}`}
+        className={`aspect-square object-contain select-none shrink-0 ${className}`}
       />
     );
   }
 
   return (
     <img
+      key="full"
       src="/logo.svg"
       alt="GradePro"
       className={`w-auto object-contain select-none shrink-0 ${className}`}
