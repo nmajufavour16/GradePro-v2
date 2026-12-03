@@ -116,10 +116,15 @@ export default function FloatingAIChat() {
 
   const deleteSession = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
+    if (!user) return;
     try {
       await deleteDoc(doc(db, 'chatSessions', sessionId));
       
-      const q = query(collection(db, 'chatMessages'), where('chatId', '==', sessionId));
+      const q = query(
+        collection(db, 'chatMessages'),
+        where('chatId', '==', sessionId),
+        where('userId', '==', user.uid)
+      );
       const snapshot = await getDocs(q);
       const deletePromises = snapshot.docs.map(messageDoc => deleteDoc(doc(db, 'chatMessages', messageDoc.id)));
       await Promise.all(deletePromises);
@@ -186,20 +191,38 @@ export default function FloatingAIChat() {
         Total Units: ${totalUnits}
       `;
 
-      const historyContents = messages.map(m => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }]
-      }));
-      
-      historyContents.push({
-        role: 'user',
-        parts: [{ text: userMessage }]
-      });
+      const historyContents: Array<{ role: 'user' | 'model'; parts: any[] }> = [];
+      for (const m of messages) {
+        const text = (m.content || '').trim();
+        if (!text || text.startsWith('Sorry, I encountered an error.')) {
+          continue;
+        }
+        const role: 'user' | 'model' = m.role === 'assistant' ? 'model' : 'user';
+        if (historyContents.length === 0 && role === 'model') {
+          continue;
+        }
+        const lastEntry = historyContents[historyContents.length - 1];
+        if (lastEntry && lastEntry.role === role) {
+          lastEntry.parts.push({ text });
+        } else {
+          historyContents.push({ role, parts: [{ text }] });
+        }
+      }
+
+      const lastHistory = historyContents[historyContents.length - 1];
+      if (lastHistory && lastHistory.role === 'user') {
+        lastHistory.parts.push({ text: userMessage });
+      } else {
+        historyContents.push({
+          role: 'user',
+          parts: [{ text: userMessage }],
+        });
+      }
 
       const response = await generateAIContent({
         contents: historyContents,
         systemInstruction: context,
-        thinkingLevel: 'MEDIUM',
+        thinkingLevel: 'LOW',
       });
       
       const aiResponse = response.text || 'I am not sure how to respond to that.';
@@ -213,21 +236,34 @@ export default function FloatingAIChat() {
       });
 
       const session = sessions.find(s => s.id === currentSessionId);
-      if (session && (session.title === 'New Chat' || messages.length === 0)) {
-        const titleResponse = await generateAIContent({
-          contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this question: "${userMessage}". Output ONLY the title.` }] }],
-          thinkingLevel: 'LOW',
-        });
-        const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || userMessage.substring(0, 30);
-        
-        await updateDoc(doc(db, 'chatSessions', currentSessionId), {
-          title: newTitle,
-          updatedAt: new Date().toISOString()
-        });
-      } else {
-        await updateDoc(doc(db, 'chatSessions', currentSessionId), {
-          updatedAt: new Date().toISOString()
-        });
+      const shouldUpdateTitle =
+        !session || session.title === 'New Chat' || messages.length === 0;
+
+      await updateDoc(doc(db, 'chatSessions', currentSessionId), {
+        updatedAt: new Date().toISOString()
+      }).catch(() => {});
+
+      if (shouldUpdateTitle && currentSessionId) {
+        const sessionToTitle = currentSessionId;
+        const fallbackTitle = userMessage.substring(0, 30) + (userMessage.length > 30 ? '...' : '');
+        void (async () => {
+          try {
+            const titleResponse = await generateAIContent({
+              contents: [{ role: 'user', parts: [{ text: `Generate a very short, 3-5 word title for a chat that starts with this question: "${userMessage}". Output ONLY the title.` }] }],
+              thinkingLevel: 'LOW',
+            });
+            const newTitle = titleResponse.text?.trim().replace(/^"|"$/g, '') || fallbackTitle;
+            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
+              title: newTitle,
+              updatedAt: new Date().toISOString()
+            });
+          } catch {
+            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
+              title: fallbackTitle,
+              updatedAt: new Date().toISOString()
+            }).catch(() => {});
+          }
+        })();
       }
 
     } catch (error) {
@@ -239,7 +275,7 @@ export default function FloatingAIChat() {
           role: 'assistant',
           content: `Sorry, I encountered an error. Please try again later. Error: ${error instanceof Error ? error.message : String(error)}`,
           createdAt: new Date().toISOString()
-        });
+        }).catch(() => {});
       }
     } finally {
       setIsLoading(false);

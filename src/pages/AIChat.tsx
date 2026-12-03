@@ -62,22 +62,29 @@ export default function AIChat() {
     if (!user) return;
     const q = query(collection(db, 'chatSessions'), where('userId', '==', user.uid));
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loadedSessions = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      })) as ChatSession[];
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const loadedSessions = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        })) as ChatSession[];
 
-      loadedSessions.sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      );
+        loadedSessions.sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
 
-      setSessions(loadedSessions);
-      setActiveSessionId((prev) => {
-        if (prev && loadedSessions.some((s) => s.id === prev)) return prev;
-        return loadedSessions.length > 0 ? loadedSessions[0].id : null;
-      });
-    });
+        setSessions(loadedSessions);
+        setActiveSessionId((prev) => {
+          if (prev && loadedSessions.some((s) => s.id === prev)) return prev;
+          return loadedSessions.length > 0 ? loadedSessions[0].id : null;
+        });
+      },
+      (error) => {
+        console.error('Error loading chat sessions:', error);
+        setErrorMsg('Unable to load your chat history. Please refresh and try again.');
+      }
+    );
 
     return () => unsubscribe();
   }, [user]);
@@ -94,18 +101,25 @@ export default function AIChat() {
       where('userId', '==', user.uid)
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const loadedMessages = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      })) as ChatMessage[];
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const loadedMessages = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        })) as ChatMessage[];
 
-      loadedMessages.sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-      );
+        loadedMessages.sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
 
-      setMessages(loadedMessages);
-    });
+        setMessages(loadedMessages);
+      },
+      (error) => {
+        console.error('Error loading chat messages:', error);
+        setErrorMsg('Unable to sync messages for this chat. Please try again.');
+      }
+    );
 
     return () => unsubscribe();
   }, [activeSessionId, user]);
@@ -145,10 +159,15 @@ export default function AIChat() {
 
   const deleteSession = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
+    if (!user) return;
     try {
       await deleteDoc(doc(db, 'chatSessions', sessionId));
 
-      const q = query(collection(db, 'chatMessages'), where('chatId', '==', sessionId));
+      const q = query(
+        collection(db, 'chatMessages'),
+        where('chatId', '==', sessionId),
+        where('userId', '==', user.uid)
+      );
       const snapshot = await getDocs(q);
       await Promise.all(
         snapshot.docs.map((messageDoc) => deleteDoc(doc(db, 'chatMessages', messageDoc.id)))
@@ -295,10 +314,23 @@ export default function AIChat() {
         Total Units: ${totalUnits}
       `;
 
-      const historyContents = messages.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      }));
+      const historyContents: Array<{ role: 'user' | 'model'; parts: any[] }> = [];
+      for (const m of messages) {
+        const text = (m.content || '').trim();
+        if (!text || text.startsWith('I ran into a problem generating that response.')) {
+          continue;
+        }
+        const role: 'user' | 'model' = m.role === 'assistant' ? 'model' : 'user';
+        if (historyContents.length === 0 && role === 'model') {
+          continue;
+        }
+        const lastEntry = historyContents[historyContents.length - 1];
+        if (lastEntry && lastEntry.role === role) {
+          lastEntry.parts.push({ text });
+        } else {
+          historyContents.push({ role, parts: [{ text }] });
+        }
+      }
 
       const currentParts: any[] = [];
       if (userMessage) {
@@ -315,15 +347,20 @@ export default function AIChat() {
         });
       }
 
-      historyContents.push({
-        role: 'user',
-        parts: currentParts,
-      });
+      const lastHistory = historyContents[historyContents.length - 1];
+      if (lastHistory && lastHistory.role === 'user') {
+        lastHistory.parts.push(...currentParts);
+      } else {
+        historyContents.push({
+          role: 'user',
+          parts: currentParts,
+        });
+      }
 
       const response = await generateAIContent({
         contents: historyContents,
         systemInstruction: context,
-        thinkingLevel: currentThinking ? 'HIGH' : 'MEDIUM',
+        thinkingLevel: currentThinking ? 'HIGH' : 'LOW',
       });
 
       const aiResponse = response.text || 'I am not sure how to respond to that.';
@@ -337,44 +374,67 @@ export default function AIChat() {
       });
 
       const session = sessions.find((s) => s.id === currentSessionId);
-      if (session && (session.title === 'New Chat' || messages.length === 0)) {
-        const titleResponse = await generateAIContent({
-          contents: [
-            {
-              role: 'user',
-              parts: [
+      const shouldUpdateTitle =
+        !session || session.title === 'New Chat' || messages.length === 0;
+
+      await updateDoc(doc(db, 'chatSessions', currentSessionId), {
+        updatedAt: new Date().toISOString(),
+      }).catch(() => {});
+
+      if (shouldUpdateTitle && currentSessionId) {
+        const sessionToTitle = currentSessionId;
+        const fallbackTitle = userMessage
+          ? userMessage.substring(0, 36) + (userMessage.length > 36 ? '...' : '')
+          : 'Image Analysis';
+
+        void (async () => {
+          try {
+            const titleResponse = await generateAIContent({
+              contents: [
                 {
-                  text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.`,
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.`,
+                    },
+                  ],
                 },
               ],
-            },
-          ],
-          thinkingLevel: 'LOW',
-        });
-        const newTitle =
-          titleResponse.text?.trim().replace(/^"|"$/g, '') ||
-          (userMessage ? userMessage.substring(0, 32) : 'Image Analysis');
-        await updateDoc(doc(db, 'chatSessions', currentSessionId), {
-          title: newTitle,
-          updatedAt: new Date().toISOString(),
-        });
-      } else {
-        await updateDoc(doc(db, 'chatSessions', currentSessionId), {
-          updatedAt: new Date().toISOString(),
-        });
+              thinkingLevel: 'LOW',
+            });
+            const newTitle =
+              titleResponse.text?.trim().replace(/^"|"$/g, '') || fallbackTitle;
+            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
+              title: newTitle,
+              updatedAt: new Date().toISOString(),
+            });
+          } catch {
+            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
+              title: fallbackTitle,
+              updatedAt: new Date().toISOString(),
+            }).catch(() => {});
+          }
+        })();
       }
     } catch (error) {
       console.error('AI Error:', error);
       const errText = error instanceof Error ? error.message : String(error);
+      let persistedError = false;
       if (currentSessionId) {
-        await addDoc(collection(db, 'chatMessages'), {
-          chatId: currentSessionId,
-          userId: user.uid,
-          role: 'assistant',
-          content: `I ran into a problem generating that response. ${errText}`,
-          createdAt: new Date().toISOString(),
-        });
-      } else {
+        try {
+          await addDoc(collection(db, 'chatMessages'), {
+            chatId: currentSessionId,
+            userId: user.uid,
+            role: 'assistant',
+            content: `I ran into a problem generating that response. ${errText}`,
+            createdAt: new Date().toISOString(),
+          });
+          persistedError = true;
+        } catch {
+          persistedError = false;
+        }
+      }
+      if (!persistedError) {
         setErrorMsg(errText);
       }
     } finally {

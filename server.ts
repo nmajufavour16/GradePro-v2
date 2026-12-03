@@ -13,6 +13,10 @@ dotenv.config();
 const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
+const PRIMARY_TIMEOUT_MS = 5500;
+const PRIMARY_HIGH_THINKING_TIMEOUT_MS = 9000;
+const FALLBACK_TIMEOUT_MS = 18000;
+
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -30,7 +34,7 @@ function getGeminiClient() {
   });
 }
 
-function extractGeminiErrorDetails(err: any): { status: number; message: string; isTransient: boolean } {
+function extractGeminiErrorDetails(err: any): { status: number; message: string; isTransient: boolean; shouldFallback: boolean } {
   let status = typeof err?.status === 'number' ? err.status : typeof err?.code === 'number' ? err.code : 500;
   let rawMessage = typeof err?.message === 'string' ? err.message : 'Failed to generate AI response.';
   let apiStatus = typeof err?.error?.status === 'string' ? err.error.status : '';
@@ -47,11 +51,24 @@ function extractGeminiErrorDetails(err: any): { status: number; message: string;
   }
 
   const lower = rawMessage.toLowerCase();
-  if (status === 403 || status === 400 && (lower.includes('api key') || lower.includes('api_key_invalid') || apiStatus === 'PERMISSION_DENIED')) {
+  if (
+    status === 403 ||
+    (status === 400 && (lower.includes('api key') || lower.includes('api_key_invalid') || apiStatus === 'PERMISSION_DENIED'))
+  ) {
     return {
       status: status === 400 ? 400 : 403,
       message: 'Your Gemini API key appears invalid or missing. Please check your key in Settings > Secrets.',
       isTransient: false,
+      shouldFallback: false,
+    };
+  }
+
+  if (err?.isTimeout || err?.name === 'AbortError' || lower.includes('timed out') || lower.includes('aborted')) {
+    return {
+      status: 504,
+      message: 'The AI service took too long to respond. Please try again.',
+      isTransient: true,
+      shouldFallback: true,
     };
   }
 
@@ -60,6 +77,16 @@ function extractGeminiErrorDetails(err: any): { status: number; message: string;
       status: 429,
       message: 'AI rate limit reached. Please wait a moment and try again.',
       isTransient: true,
+      shouldFallback: true,
+    };
+  }
+
+  if (status === 404 || apiStatus === 'NOT_FOUND' || (status === 400 && (lower.includes('model') || lower.includes('thinking')))) {
+    return {
+      status,
+      message: rawMessage,
+      isTransient: false,
+      shouldFallback: true,
     };
   }
 
@@ -68,6 +95,7 @@ function extractGeminiErrorDetails(err: any): { status: number; message: string;
       status: status >= 500 ? status : 503,
       message: 'The AI service is experiencing temporary high demand. Please try again in a moment.',
       isTransient: true,
+      shouldFallback: true,
     };
   }
 
@@ -75,7 +103,45 @@ function extractGeminiErrorDetails(err: any): { status: number; message: string;
     status,
     message: rawMessage,
     isTransient: false,
+    shouldFallback: true,
   };
+}
+
+async function generateWithTimeout(
+  ai: GoogleGenAI,
+  params: { model: string; contents: any; config?: Record<string, any> },
+  timeoutMs: number
+) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      const timeoutErr: any = new Error(`AI model ${params.model} timed out after ${timeoutMs}ms`);
+      timeoutErr.isTimeout = true;
+      timeoutErr.status = 504;
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+
+  const requestConfig = {
+    ...(params.config || {}),
+    abortSignal: controller.signal,
+  };
+
+  try {
+    return await Promise.race([
+      ai.models.generateContent({
+        model: params.model,
+        contents: params.contents,
+        config: requestConfig,
+      }),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -243,13 +309,28 @@ async function startServer() {
         XHIGH: ThinkingLevel.XHIGH,
       };
 
-      const attempts: Array<{ model: string; delayMs: number; includeThinking: boolean }> = [
-        { model: PRIMARY_GEMINI_MODEL, delayMs: 600, includeThinking: true },
-        { model: PRIMARY_GEMINI_MODEL, delayMs: 1400, includeThinking: true },
-        { model: FALLBACK_GEMINI_MODEL, delayMs: 0, includeThinking: false },
+      const primaryTimeout =
+        thinkingLevel === 'HIGH' || thinkingLevel === 'XHIGH'
+          ? PRIMARY_HIGH_THINKING_TIMEOUT_MS
+          : PRIMARY_TIMEOUT_MS;
+
+      const attempts: Array<{
+        model: string;
+        delayMs: number;
+        includeThinking: boolean;
+        timeoutMs: number;
+      }> = [
+        { model: PRIMARY_GEMINI_MODEL, delayMs: 0, includeThinking: true, timeoutMs: primaryTimeout },
+        { model: FALLBACK_GEMINI_MODEL, delayMs: 350, includeThinking: false, timeoutMs: FALLBACK_TIMEOUT_MS },
+        { model: FALLBACK_GEMINI_MODEL, delayMs: 0, includeThinking: false, timeoutMs: FALLBACK_TIMEOUT_MS },
       ];
 
-      let lastDetails = { status: 500, message: 'Failed to generate AI response.', isTransient: false };
+      let lastDetails = {
+        status: 500,
+        message: 'Failed to generate AI response.',
+        isTransient: false,
+        shouldFallback: true,
+      };
 
       for (const step of attempts) {
         try {
@@ -260,11 +341,15 @@ async function startServer() {
             };
           }
 
-          const response = await ai.models.generateContent({
-            model: step.model,
-            contents,
-            ...(Object.keys(stepConfig).length > 0 ? { config: stepConfig } : {}),
-          });
+          const response = await generateWithTimeout(
+            ai,
+            {
+              model: step.model,
+              contents,
+              config: stepConfig,
+            },
+            step.timeoutMs
+          );
 
           return res.json({
             text: response.text || '',
@@ -273,7 +358,7 @@ async function startServer() {
         } catch (err: any) {
           lastDetails = extractGeminiErrorDetails(err);
           console.warn(`Gemini attempt failed (${step.model}, status ${lastDetails.status}): ${err?.message || err}`);
-          if (!lastDetails.isTransient) {
+          if (!lastDetails.shouldFallback) {
             break;
           }
           if (step.delayMs > 0) {
