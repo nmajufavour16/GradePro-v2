@@ -13,8 +13,12 @@ import {
 import { db } from '@/src/firebase';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useData } from '@/src/contexts/DataContext';
-import { calculateCGPA } from '@/src/utils/gpa';
 import { generateAIContent } from '@/src/utils/aiClient';
+import {
+  buildStarterPrompts,
+  buildStudentAIContext,
+  deriveConversationTitle,
+} from '@/src/utils/aiContext';
 import ReactMarkdown from 'react-markdown';
 import {
   MessageSquare,
@@ -57,6 +61,7 @@ export default function AIChat() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pendingSessionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -76,8 +81,17 @@ export default function AIChat() {
 
         setSessions(loadedSessions);
         setActiveSessionId((prev) => {
-          if (prev && loadedSessions.some((s) => s.id === prev)) return prev;
-          return loadedSessions.length > 0 ? loadedSessions[0].id : null;
+          if (!prev) return null;
+          if (loadedSessions.some((s) => s.id === prev)) {
+            if (pendingSessionIdRef.current === prev) {
+              pendingSessionIdRef.current = null;
+            }
+            return prev;
+          }
+          if (pendingSessionIdRef.current === prev) {
+            return prev;
+          }
+          return null;
         });
       },
       (error) => {
@@ -138,23 +152,13 @@ export default function AIChat() {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [input]);
 
-  const createNewSession = async () => {
-    if (!user) return;
+  const createNewSession = () => {
     setErrorMsg(null);
-    try {
-      const docRef = await addDoc(collection(db, 'chatSessions'), {
-        userId: user.uid,
-        title: 'New Chat',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-      setActiveSessionId(docRef.id);
-      setIsMobileSidebarOpen(false);
-      textareaRef.current?.focus();
-    } catch (error) {
-      console.error('Error creating session', error);
-      setErrorMsg('Could not start a new chat. Please try again.');
-    }
+    pendingSessionIdRef.current = null;
+    setActiveSessionId(null);
+    setMessages([]);
+    setIsMobileSidebarOpen(false);
+    setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
   const deleteSession = async (e: React.MouseEvent, sessionId: string) => {
@@ -266,13 +270,12 @@ export default function AIChat() {
       if (!currentSessionId) {
         const docRef = await addDoc(collection(db, 'chatSessions'), {
           userId: user.uid,
-          title: userMessage
-            ? userMessage.substring(0, 32) + (userMessage.length > 32 ? '...' : '')
-            : 'Image Analysis',
+          title: deriveConversationTitle(userMessage, Boolean(currentImage)),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
         currentSessionId = docRef.id;
+        pendingSessionIdRef.current = currentSessionId;
         setActiveSessionId(currentSessionId);
       }
 
@@ -289,30 +292,7 @@ export default function AIChat() {
       }
       await addDoc(collection(db, 'chatMessages'), messageData);
 
-      const gradingScale = profile?.gradingScale ?? 5.0;
-      const cgpa = calculateCGPA(semesters, courses, gradingScale);
-      const totalUnits = courses.reduce((acc, c) => acc + (Number(c.units) || 0), 0);
-
-      const context = `
-        You are GradePro AI, a comprehensive Study Assistant and academic tutor.
-        The student's name is ${profile?.displayName || 'Student'}.
-        They are a ${profile?.level || ''} student in the ${profile?.department || ''} department at ${profile?.institution || ''}.
-        
-        Your primary goal is to help the user learn, understand concepts deeply, and succeed academically. 
-        
-        IMPORTANT RULES:
-        1. DIRECT ANSWER FIRST: Always provide a direct, concise answer to the user's question at the very beginning of your response.
-        2. EXPLAIN LATER: After the direct answer, provide a detailed explanation to help the user understand the concept deeply.
-        3. FOCUS ON LEARNING: Ensure the user truly understands the solutions you provide.
-        4. NO CGPA FOCUS: DO NOT mention or focus on their CGPA unless the user explicitly asks about it.
-        5. FORMATTING: Use markdown for readability.
-        6. LENGTH: You are encouraged to provide thorough explanations. Do not be overly brief after the initial direct answer.
-
-        [Optional Context if they ask about grades]
-        Current CGPA: ${cgpa} / ${profile?.gradingScale || 5.0}
-        Target CGPA: ${profile?.targetCGPA || 4.5}
-        Total Units: ${totalUnits}
-      `;
+      const context = buildStudentAIContext(profile, semesters, courses);
 
       const historyContents: Array<{ role: 'user' | 'model'; parts: any[] }> = [];
       for (const m of messages) {
@@ -374,48 +354,14 @@ export default function AIChat() {
       });
 
       const session = sessions.find((s) => s.id === currentSessionId);
-      const shouldUpdateTitle =
-        !session || session.title === 'New Chat' || messages.length === 0;
+      const needsTitle = !session || session.title === 'New Chat';
 
       await updateDoc(doc(db, 'chatSessions', currentSessionId), {
+        ...(needsTitle
+          ? { title: deriveConversationTitle(userMessage, Boolean(currentImage)) }
+          : {}),
         updatedAt: new Date().toISOString(),
       }).catch(() => {});
-
-      if (shouldUpdateTitle && currentSessionId) {
-        const sessionToTitle = currentSessionId;
-        const fallbackTitle = userMessage
-          ? userMessage.substring(0, 36) + (userMessage.length > 36 ? '...' : '')
-          : 'Image Analysis';
-
-        void (async () => {
-          try {
-            const titleResponse = await generateAIContent({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    {
-                      text: `Generate a very short, 3-5 word title for a chat that starts with this: "${userMessage || 'Image Analysis'}". Output ONLY the title.`,
-                    },
-                  ],
-                },
-              ],
-              thinkingLevel: 'LOW',
-            });
-            const newTitle =
-              titleResponse.text?.trim().replace(/^"|"$/g, '') || fallbackTitle;
-            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
-              title: newTitle,
-              updatedAt: new Date().toISOString(),
-            });
-          } catch {
-            await updateDoc(doc(db, 'chatSessions', sessionToTitle), {
-              title: fallbackTitle,
-              updatedAt: new Date().toISOString(),
-            }).catch(() => {});
-          }
-        })();
-      }
     } catch (error) {
       console.error('AI Error:', error);
       const errText = error instanceof Error ? error.message : String(error);
@@ -443,41 +389,16 @@ export default function AIChat() {
   };
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
-  const firstName = profile?.displayName?.trim().split(/\s+/)[0] || '';
-  const sampleCourse = courses.length > 0 ? courses[courses.length - 1]?.code : '';
-  const departmentLabel = profile?.department || 'my coursework';
-  const targetCgpaLabel = (profile?.targetCGPA ?? 4.5).toFixed(2);
-
-  const starterPrompts = [
-    {
-      icon: BookOpen,
-      title: 'Break down a tough concept',
-      subtitle: sampleCourse ? `Step-by-step explanation for ${sampleCourse}` : `Clear intuition in ${departmentLabel}`,
-      prompt: sampleCourse
-        ? `Explain the core foundational concepts of ${sampleCourse} with clear examples and common exam pitfalls.`
-        : `Help me understand a core topic in ${departmentLabel}. Walk through the intuition step by step, then give me a worked example.`,
-    },
-    {
-      icon: HelpCircle,
-      title: 'Quiz me with practice questions',
-      subtitle: 'Active recall with instant feedback',
-      prompt: sampleCourse
-        ? `Give me 5 progressive practice questions on ${sampleCourse} (from easy to exam-level) and wait for my answers or walk through solutions.`
-        : `Create a 5-question active recall quiz for a ${profile?.level || 'university'} ${departmentLabel} student and include detailed explanations.`,
-    },
-    {
-      icon: Calendar,
-      title: 'Build a focused study plan',
-      subtitle: 'Weekly breakdown for upcoming exams',
-      prompt: `Build a practical 7-day study schedule tailored for a ${profile?.level || ''} ${departmentLabel} student balancing multiple courses and revision.`,
-    },
-    {
-      icon: Target,
-      title: 'Plan my CGPA strategy',
-      subtitle: `Map the grades needed for ${targetCgpaLabel}`,
-      prompt: `Looking at my current academic record, what GPA strategy and unit focus do I need this semester to stay on track for a ${targetCgpaLabel} CGPA?`,
-    },
-  ];
+  const starterIconMap = {
+    concept: BookOpen,
+    quiz: HelpCircle,
+    plan: Calendar,
+    cgpa: Target,
+  } as const;
+  const starterPrompts = buildStarterPrompts(profile, semesters, courses).map((item) => ({
+    ...item,
+    icon: starterIconMap[item.key],
+  }));
 
   const formatSessionDate = (isoString: string) => {
     const date = new Date(isoString);
@@ -659,10 +580,10 @@ export default function AIChat() {
                       <AISparklesIcon className="h-7 w-7" />
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                      {firstName ? `Ready to study, ${firstName}?` : 'What are we studying today?'}
+                      What are we working on?
                     </h2>
                     <p className="text-sm sm:text-base text-slate-500 max-w-md mx-auto leading-relaxed">
-                      Ask about coursework, upload lecture notes or problem sets, or plan your path to a stronger semester.
+                      Ask about coursework, upload lecture notes or problem sets, or analyze your semester grades and unit targets.
                     </p>
                   </div>
 

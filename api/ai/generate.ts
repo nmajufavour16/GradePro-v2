@@ -11,11 +11,13 @@ type VercelResponse = ServerResponse & {
   json?: (data: any) => void;
 };
 
-const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_GEMINI_MODEL = 'gemini-3.1-flash-lite';
-const PRIMARY_TIMEOUT_MS = 5500;
-const PRIMARY_HIGH_THINKING_TIMEOUT_MS = 9000;
-const FALLBACK_TIMEOUT_MS = 18000;
+const PRIMARY_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+const FALLBACK_GEMINI_MODEL = 'gemini-4-hydrogen';
+const PRIMARY_TIMEOUT_MS = 14000;
+const PRIMARY_HIGH_THINKING_TIMEOUT_MS = 20000;
+const FALLBACK_TIMEOUT_MS = 9000;
+
+const modelCooldownUntil: Record<string, number> = {};
 
 function sendJson(res: VercelResponse, statusCode: number, payload: Record<string, any>) {
   if (typeof res.status === 'function' && typeof res.json === 'function') {
@@ -45,11 +47,39 @@ function getGeminiClient() {
   });
 }
 
+function parseRetryDelayMs(err: any, rawMessage: string): number {
+  const details = Array.isArray(err?.error?.details) ? err.error.details : [];
+  for (const d of details) {
+    if (typeof d?.retryDelay === 'string') {
+      const secs = parseFloat(d.retryDelay.replace(/s$/i, ''));
+      if (Number.isFinite(secs) && secs > 0) {
+        return Math.min(secs * 1000, 30 * 60 * 1000);
+      }
+    }
+  }
+  try {
+    const parsed = JSON.parse(rawMessage);
+    const parsedDetails = Array.isArray(parsed?.error?.details) ? parsed.error.details : [];
+    for (const d of parsedDetails) {
+      if (typeof d?.retryDelay === 'string') {
+        const secs = parseFloat(d.retryDelay.replace(/s$/i, ''));
+        if (Number.isFinite(secs) && secs > 0) {
+          return Math.min(secs * 1000, 30 * 60 * 1000);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return 60 * 1000;
+}
+
 function extractGeminiErrorDetails(err: any): {
   status: number;
   message: string;
   isTransient: boolean;
   shouldFallback: boolean;
+  retryAfterMs?: number;
 } {
   let status =
     typeof err?.status === 'number'
@@ -106,9 +136,10 @@ function extractGeminiErrorDetails(err: any): {
   if (status === 429 || apiStatus === 'RESOURCE_EXHAUSTED') {
     return {
       status: 429,
-      message: 'AI rate limit reached. Please wait a moment and try again.',
+      message: 'AI free-tier quota limit reached. Please wait a moment or upgrade your Gemini API plan in your environment variables.',
       isTransient: true,
       shouldFallback: true,
+      retryAfterMs: parseRetryDelayMs(err, typeof err?.message === 'string' ? err.message : rawMessage),
     };
   }
 
@@ -243,33 +274,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       XHIGH: ThinkingLevel.XHIGH,
     };
 
-    const primaryTimeout =
-      thinkingLevel === 'HIGH' || thinkingLevel === 'XHIGH'
-        ? PRIMARY_HIGH_THINKING_TIMEOUT_MS
-        : PRIMARY_TIMEOUT_MS;
+    const isHighThinking = thinkingLevel === 'HIGH' || thinkingLevel === 'XHIGH';
+    const primaryTimeout = isHighThinking ? PRIMARY_HIGH_THINKING_TIMEOUT_MS : PRIMARY_TIMEOUT_MS;
 
     const attempts: Array<{
       model: string;
       delayMs: number;
-      includeThinking: boolean;
+      thinkingMode: 'gemini3' | 'gemini4' | 'none';
       timeoutMs: number;
     }> = [
-      { model: PRIMARY_GEMINI_MODEL, delayMs: 0, includeThinking: true, timeoutMs: primaryTimeout },
-      { model: FALLBACK_GEMINI_MODEL, delayMs: 350, includeThinking: false, timeoutMs: FALLBACK_TIMEOUT_MS },
-      { model: FALLBACK_GEMINI_MODEL, delayMs: 0, includeThinking: false, timeoutMs: FALLBACK_TIMEOUT_MS },
+      { model: PRIMARY_GEMINI_MODEL, delayMs: 400, thinkingMode: 'gemini3', timeoutMs: primaryTimeout },
+      { model: PRIMARY_GEMINI_MODEL, delayMs: 0, thinkingMode: 'none', timeoutMs: primaryTimeout },
+      { model: FALLBACK_GEMINI_MODEL, delayMs: 0, thinkingMode: 'gemini4', timeoutMs: FALLBACK_TIMEOUT_MS },
     ];
 
-    let lastDetails = {
-      status: 500,
-      message: 'Failed to generate AI response.',
-      isTransient: false,
+    let lastDetails: {
+      status: number;
+      message: string;
+      isTransient: boolean;
+      shouldFallback: boolean;
+      retryAfterMs?: number;
+    } = {
+      status: 429,
+      message: 'AI free-tier quota limit reached. Please wait a moment and try again.',
+      isTransient: true,
       shouldFallback: true,
     };
 
+    const now = Date.now();
+    let ranAnyAttempt = false;
+
     for (const step of attempts) {
+      const cooldownUntil = modelCooldownUntil[step.model] || 0;
+      if (cooldownUntil > now) {
+        continue;
+      }
+      ranAnyAttempt = true;
+
       try {
         const stepConfig = { ...baseConfig };
-        if (step.includeThinking && thinkingLevel && validThinkingLevels[thinkingLevel]) {
+        if (step.thinkingMode === 'gemini3' && thinkingLevel && validThinkingLevels[thinkingLevel]) {
+          stepConfig.thinkingConfig = {
+            thinkingLevel:
+              thinkingLevel === 'XHIGH' ? ThinkingLevel.HIGH : validThinkingLevels[thinkingLevel],
+          };
+        } else if (step.thinkingMode === 'gemini4' && thinkingLevel && validThinkingLevels[thinkingLevel]) {
           stepConfig.thinkingConfig = {
             thinkingLevel: validThinkingLevels[thinkingLevel],
           };
@@ -291,9 +340,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       } catch (err: any) {
         lastDetails = extractGeminiErrorDetails(err);
-        console.warn(
-          `Gemini attempt failed (${step.model}, status ${lastDetails.status}): ${err?.message || err}`
-        );
+        if (lastDetails.status === 429 && lastDetails.retryAfterMs) {
+          modelCooldownUntil[step.model] = Date.now() + lastDetails.retryAfterMs;
+        }
         if (!lastDetails.shouldFallback) {
           break;
         }
@@ -303,6 +352,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    if (!ranAnyAttempt) {
+      return sendJson(res, 429, {
+        error: 'AI rate limit reached across available models. Please wait a few minutes and try again.',
+      });
+    }
+
+    console.error(`All Vercel Gemini attempts failed (last status ${lastDetails.status}): ${lastDetails.message}`);
     return sendJson(res, lastDetails.status, { error: lastDetails.message });
   } catch (error: any) {
     const details = extractGeminiErrorDetails(error);
