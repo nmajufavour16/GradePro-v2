@@ -13,6 +13,7 @@ export default defineConfig({
         includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'logo.svg'],
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB
+          navigateFallbackDenylist: [/^\/api\//],
         },
         manifest: {
           name: 'GradePro: CGPA Calculator and AI Study Help',
